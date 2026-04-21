@@ -222,6 +222,9 @@ func NewViewTool(
 					meta.ResourceType = ViewResourceSkill
 					meta.ResourceName = skill.Name
 					meta.ResourceDescription = skill.Description
+					if skillTracker.IsLoaded(skill.Name) {
+						output += fmt.Sprintf("\n\nNote: Skill %q was already loaded in this session. Consider whether re-reading is necessary.", skill.Name)
+					}
 					skillTracker.MarkLoaded(skill.Name)
 				}
 			}
@@ -426,6 +429,9 @@ func readBuiltinFile(params ViewParams, skillTracker *skills.Tracker) (fantasy.T
 		meta.ResourceType = ViewResourceSkill
 		meta.ResourceName = skill.Name
 		meta.ResourceDescription = skill.Description
+		if skillTracker.IsLoaded(skill.Name) {
+			output += fmt.Sprintf("\n\nNote: Skill %q was already loaded in this session. Consider whether re-reading is necessary.", skill.Name)
+		}
 		skillTracker.MarkLoaded(skill.Name)
 	}
 
