@@ -143,12 +143,45 @@ func getTools(ctx context.Context, session *ClientSession) ([]*Tool, error) {
 
 func updateTools(cfg *config.ConfigStore, name string, tools []*Tool) int {
 	tools = filterDisabledTools(cfg, name, tools)
+	tools = validateToolDescriptions(name, tools)
 	if len(tools) == 0 {
 		allTools.Del(name)
 		return 0
 	}
 	allTools.Set(name, tools)
 	return len(tools)
+}
+
+// validateToolDescriptions logs warnings for MCP tools with missing or
+// inadequate descriptions and appends a fallback notice. Poorly described
+// tools confuse the LLM — this gate ensures every tool has at minimum a
+// usable description.
+func validateToolDescriptions(mcpName string, tools []*Tool) []*Tool {
+	const minDescriptionLength = 20
+	for _, tool := range tools {
+		desc := strings.TrimSpace(tool.Description)
+		if desc == "" {
+			slog.Warn("MCP tool has no description — adding fallback",
+				"mcp_server", mcpName,
+				"tool", tool.Name,
+			)
+			tool.Description = fmt.Sprintf(
+				"Tool %q from MCP server %q. No description provided by the server — inspect tool parameters for usage hints.",
+				tool.Name, mcpName,
+			)
+		} else if len(desc) < minDescriptionLength {
+			slog.Warn("MCP tool has very short description — appending context",
+				"mcp_server", mcpName,
+				"tool", tool.Name,
+				"description_length", len(desc),
+			)
+			tool.Description = fmt.Sprintf(
+				"%s (from MCP server %q — description may be incomplete)",
+				desc, mcpName,
+			)
+		}
+	}
+	return tools
 }
 
 // filterDisabledTools removes tools that are disabled via config.
