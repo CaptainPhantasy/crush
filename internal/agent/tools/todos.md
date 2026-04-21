@@ -83,6 +83,12 @@ If blocked:
 **NEVER** print or list todos in your response text. The user sees the todo list in real-time in the UI.
 </output_behavior>
 
+<errors>
+- `todos is required` → No task list provided → Provide a non-empty array of task objects with `content`, `status`, and `active_form` fields.
+- `invalid status` → Task status is not pending/in_progress/completed → Use one of the three valid status values.
+- `missing active_form` → Task has no active_form → Every task requires both `content` (imperative) and `active_form` (present continuous) fields.
+</errors>
+
 <tips>
 - When in doubt, use this tool - being proactive demonstrates attentiveness
 - One task in_progress at a time keeps work focused

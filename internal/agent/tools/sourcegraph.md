@@ -47,6 +47,13 @@ Result: select:repo, select:file, select:content, count:100, timeout:30s
 - Max 20 results per query
 </limitations>
 
+<errors>
+- `no results` → Query matches nothing in public repos → Broaden the query. Remove restrictive filters. Try alternative search terms or simpler patterns.
+- `rate limited` → Too many requests in a short period → Wait and retry. Reduce result count parameter.
+- `timeout` → Query took too long → Simplify the query. Reduce scope with `repo:` or `file:` filters. Increase timeout parameter.
+- `invalid query syntax` → Malformed Sourcegraph query → Check for unbalanced parentheses, invalid operators, or incorrect filter syntax.
+</errors>
+
 <tips>
 - Use specific file extensions to narrow results
 - Add repo: filters for targeted searches

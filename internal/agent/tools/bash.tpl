@@ -140,3 +140,12 @@ Important:
 Good: pytest /foo/bar/tests
 Bad: cd /foo/bar && pytest tests
 </examples>
+
+<errors>
+- `missing command` → No command provided → Provide a shell command string. Use `grep` for searching, `glob` for finding files, `view` for reading files instead of `cat`.
+- `command is banned` → Command is in the security blocklist ({{ .BannedCommands }}) → Use the approved alternative: use `fetch` instead of `curl`/`wget`, use `view` instead of `cat` for reading files. Stop if no alternative exists — report the limitation to the user.
+- `Exit code 1` (generic) → Command executed but returned an error → Read the full stderr output. Identify the specific error from the last few lines. Try 3 distinct remediation strategies before reporting a blocker.
+- `permission denied` → Insufficient file system permissions → Check file ownership with `ls -la`. Do not attempt to escalate privileges. Stop if the operation requires system-level access.
+- `command not found` → Command not installed or not on PATH → Check if the tool is installed: `which <command>`. Search for alternatives. Stop if the required tool cannot be installed.
+- `timeout / moved to background` → Command exceeded auto-background threshold (default 60s) → Use `job_output` with the returned `shell_id` to read output. Use `job_kill` with the `shell_id` to terminate if needed.
+</errors>

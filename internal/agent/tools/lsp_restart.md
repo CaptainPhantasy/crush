@@ -19,6 +19,12 @@ Restart one or all LSP clients by name; use when diagnostics are stale or the LS
 - Requires LSP clients to be already running
 </limitations>
 
+<errors>
+- `LSP not configured` → No LSP is defined for the current project → Add LSP configuration to `crush.json` under the `lsp` key.
+- `LSP binary not found` → The configured LSP command is not on PATH → Install the LSP server. Verify with `which <command>`.
+- `LSP not running` → No active LSP clients to restart → The LSP may have failed to start. Check `crush_info` for LSP status. Check `crush_logs` for error details.
+</errors>
+
 <tips>
 - Use when LSP diagnostics are stale or unresponsive
 - Call this tool if you notice LSP features not working properly

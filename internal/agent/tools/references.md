@@ -18,6 +18,11 @@ Find all references to a symbol by name via LSP; more accurate than grep for cod
 - Results depend on the capabilities of the active LSP providers.
 </limitations>
 
+<errors>
+- `no references found` → Symbol not found by LSP → Verify the symbol name spelling. Check if the file containing the symbol has been opened. Try a more specific path. Fall back to `grep` if the LSP hasn't indexed the relevant files.
+- `LSP not available` → No LSP configured for this file type → Configure the appropriate LSP in `crush.json`, or use `grep` as an alternative.
+</errors>
+
 <tips>
 - Use this first when searching for where a symbol is used.
 - Do not use grep/glob for symbol searches.

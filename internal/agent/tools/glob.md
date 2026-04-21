@@ -33,6 +33,12 @@ Find files by name/pattern (glob syntax), sorted by modification time; max 100 r
 - Patterns should use forward slashes (/) for compatibility
 </cross_platform>
 
+<errors>
+- `pattern is required` → No glob pattern provided → Provide a glob pattern to match against file paths.
+- `No files found` → Pattern doesn't match any files → Try a broader pattern (e.g., `**/*.go` instead of `src/**/*.go`). Verify the base directory exists with `ls`. Stop if the directory structure is confirmed and no files match the pattern.
+- `Results are truncated` → More than 100 files matched → Narrow the pattern or add a more specific `path` parameter. Use `grep` with `include` filter for content-based narrowing.
+</errors>
+
 <tips>
 - Combine with Grep: find files with Glob, search contents with Grep
 - For iterative exploration requiring multiple searches, consider Agent tool

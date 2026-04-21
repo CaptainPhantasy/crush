@@ -41,6 +41,13 @@ When literal_text=false (supports standard regex):
 - File paths normalized automatically for compatibility
 </cross_platform>
 
+<errors>
+- `pattern is required` → No search pattern provided → Provide a regex pattern or literal text to search for.
+- `No files found` → Pattern does not exist in any scanned file → Verify the pattern is correct. Try broadening the search (remove `include` filter, search parent directory). Set `literal_text: true` if the pattern contains regex special characters (dots, parentheses, asterisks). Stop if the search scope is confirmed correct and the pattern genuinely does not exist.
+- `error searching files: invalid regex` → Pattern is not valid regular expression → Set `literal_text: true` to escape special characters automatically, or fix the regex syntax. Common issues: unescaped parentheses, mismatched brackets, invalid quantifiers.
+- `error searching files: ...` → Search path invalid or inaccessible → Verify the search directory exists with `ls`. Check file permissions.
+</errors>
+
 <tips>
 - For faster searches: use Glob to find relevant files first, then Grep
 - For iterative exploration requiring multiple searches, consider Agent tool

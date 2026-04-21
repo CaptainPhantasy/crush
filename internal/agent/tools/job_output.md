@@ -14,6 +14,11 @@ Get stdout/stderr from a background shell by ID; set wait=true to block until co
 - Optionally wait for process completion (returns early on context cancel)
 </features>
 
+<errors>
+- `session not found` → Background job has already completed or was never started → The shell ID is invalid. Check previous `bash` tool responses that returned a `shell_id`. The job may have finished and been cleaned up.
+- `job already terminated` → Process already exited → Read whatever output was captured. No further action needed.
+</errors>
+
 <tips>
 - Use this to monitor long-running processes
 - Check the 'done' status to see if process completed

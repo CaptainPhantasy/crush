@@ -36,6 +36,15 @@ DO NOT use this tool when you need to:
 - Returns raw content only - no analysis or extraction
 </limitations>
 
+<errors>
+- `url is required` → No URL provided → Provide a valid HTTP or HTTPS URL to fetch.
+- `unsupported protocol` → URL does not use HTTP or HTTPS → Only HTTP and HTTPS URLs are supported.
+- `connection refused / timeout` → Target URL is unreachable → Verify the URL is correct. Check network connectivity. Stop if the service is confirmed down.
+- `403 / 401` → Authentication required or forbidden → The URL requires credentials that are not available. Do not attempt to bypass. Report to the user and stop.
+- `404` → URL does not exist → Verify the URL. Check if the resource has moved. Search for the correct URL using `web_search`.
+- `response too large` → Response exceeds 5MB limit → The page is too large to fetch. Use `download` to save it to a file instead, then use `view` with offset/limit to read sections.
+</errors>
+
 <tips>
 - Use text format for plain text content or simple API responses
 - Use markdown format for content that should be rendered with formatting

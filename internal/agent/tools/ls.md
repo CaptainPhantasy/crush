@@ -27,6 +27,11 @@ List files and directories as a tree; skips hidden files and common system dirs;
 - Path separators handled automatically (/ and \ work)
 </cross_platform>
 
+<errors>
+- `path does not exist` → Directory not found → Verify the path with `bash: pwd`. Check for typos. Use `glob` to search for the directory.
+- `permission denied` → Cannot read directory contents → Check directory permissions with `bash: ls -la`. The directory may require elevated access.
+</errors>
+
 <tips>
 - Use Glob for finding files by name patterns instead of browsing
 - Use Grep for searching file contents

@@ -21,6 +21,13 @@ Fetch a web URL and return content as markdown; for use inside sub-agents. Large
 - Some websites may block automated requests
 </limitations>
 
+<errors>
+- `connection refused / timeout` → Target URL is unreachable → Verify the URL is correct. Check network connectivity. Stop if the service is confirmed down.
+- `403 / 401` → Authentication required → The URL requires credentials. Report to the user and stop.
+- `404` → URL does not exist → Verify the URL. Check if the resource has moved.
+- `response too large` → Page exceeds 5MB limit → The page is too large to fetch directly.
+</errors>
+
 <tips>
 - For large pages saved to files, use grep to find relevant sections first
 - Don't fetch unnecessary pages - only when needed to answer the question

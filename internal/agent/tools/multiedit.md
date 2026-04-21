@@ -123,3 +123,9 @@ edits: [
 // You can then retry edit 2 with corrected context
 ```
 </examples>
+
+<errors>
+- `old_string not found in file` (any edit) → Same as `edit` tool — exact text mismatch → View the file at the target location, copy exact text. Note: subsequent edits in the same batch may be invalidated by prior successful edits — re-view the file after partial success.
+- `old_string appears multiple times` (any edit) → Same as `edit` tool → Provide more context or set `replace_all` to true for that edit item.
+- Partial success (some edits applied, others failed) → Earlier edits changed the file content → Check the response for which edits succeeded and which failed. Re-view the file to see current state. Retry failed edits with corrected context from the updated file content.
+</errors>

@@ -8,6 +8,10 @@ Get Crush's current runtime state: active model, provider, LSP/MCP status, skill
 - No parameters needed — always returns the full current state
 </usage>
 
+<errors>
+- This tool has no error conditions — it always returns the current runtime state. If sections are empty (e.g., no LSP configured, no MCP servers), that indicates those features are not set up, not an error.
+</errors>
+
 <tips>
 - Check [lsp] and [mcp] sections for service health
 - Check [providers] to see which providers are enabled and available

@@ -145,3 +145,9 @@ old_string: "func ProcessData(input string) error {\n    if input == \"\" {\n   
 - File permissions handled automatically
 - Line endings converted automatically (\n ↔ \r\n)
   </windows_notes>
+
+<errors>
+- `old_string not found in file` → The exact text doesn't exist in the file (whitespace, indentation, or line break mismatch) → View the file at the target location, copy the exact text including all whitespace and surrounding context. Stop after 3 failed attempts and use `write` to rewrite the section.
+- `old_string appears multiple times` → The text occurs more than once → Include 3–5 additional lines of surrounding context to make the match unique, or set `replace_all` to true if all occurrences should change. Stop if the file is too large to identify unique context and use `write` instead.
+- `file_path is required` → No file path was provided → Provide an absolute file path. Use `glob` or `grep` to find the correct path if uncertain.
+</errors>

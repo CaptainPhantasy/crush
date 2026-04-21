@@ -11,6 +11,12 @@ Search the web via DuckDuckGo; returns titles, URLs, and snippets. Follow up wit
 - max_results: Maximum number of results to return (default: 10, max: 20)
 </parameters>
 
+<errors>
+- `query is required` → No search query provided → Provide a search query string.
+- `no results found` → Query returned no matches → Try different search terms. Use broader queries. Check spelling.
+- `rate limited` → Too many search requests → Wait and retry. Reduce max_results parameter.
+</errors>
+
 <tips>
 - Use specific, targeted search queries for better results
 - After getting results, use web_fetch to get the full content of relevant pages
