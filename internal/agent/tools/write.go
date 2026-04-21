@@ -36,9 +36,10 @@ type WritePermissionsParams struct {
 }
 
 type WriteResponseMetadata struct {
-	Diff      string `json:"diff"`
-	Additions int    `json:"additions"`
-	Removals  int    `json:"removals"`
+	Diff      string   `json:"diff"`
+	Additions int      `json:"additions"`
+	Removals  int      `json:"removals"`
+	Artifacts []string `json:"artifacts,omitempty"`
 }
 
 const WriteToolName = "write"
@@ -170,6 +171,7 @@ func NewWriteTool(
 					Diff:      diff,
 					Additions: additions,
 					Removals:  removals,
+					Artifacts: []string{filePath},
 				},
 			), nil
 		})

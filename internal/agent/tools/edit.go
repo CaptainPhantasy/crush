@@ -35,10 +35,11 @@ type EditPermissionsParams struct {
 }
 
 type EditResponseMetadata struct {
-	Additions  int    `json:"additions"`
-	Removals   int    `json:"removals"`
-	OldContent string `json:"old_content,omitempty"`
-	NewContent string `json:"new_content,omitempty"`
+	Additions  int      `json:"additions"`
+	Removals   int      `json:"removals"`
+	OldContent string   `json:"old_content,omitempty"`
+	NewContent string   `json:"new_content,omitempty"`
+	Artifacts  []string `json:"artifacts,omitempty"`
 }
 
 const EditToolName = "edit"
@@ -183,6 +184,7 @@ func createNewFile(edit editContext, filePath, content string, call fantasy.Tool
 			NewContent: content,
 			Additions:  additions,
 			Removals:   removals,
+			Artifacts:  []string{filePath},
 		},
 	), nil
 }
@@ -314,6 +316,7 @@ func deleteContent(edit editContext, filePath, oldString string, replaceAll bool
 			NewContent: newContent,
 			Additions:  additions,
 			Removals:   removals,
+			Artifacts:  []string{filePath},
 		},
 	), nil
 }
@@ -445,5 +448,6 @@ func replaceContent(edit editContext, filePath, oldString, newString string, rep
 			NewContent: newContent,
 			Additions:  additions,
 			Removals:   removals,
+			Artifacts:  []string{filePath},
 		}), nil
 }
