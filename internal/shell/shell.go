@@ -235,12 +235,29 @@ func (s *Shell) blockHandler() func(next interp.ExecHandlerFunc) interp.ExecHand
 
 			for _, blockFunc := range s.blockFuncs {
 				if blockFunc(args) {
-					return fmt.Errorf("command is not allowed for security reasons: %q", args[0])
+					return fmt.Errorf("command is not allowed for security reasons: %q\n%s", args[0], blockedCommandHint(args[0]))
 				}
 			}
 
 			return next(ctx, args)
 		}
+	}
+}
+
+// blockedCommandHint returns a suggestion for an alternative tool when a
+// command is blocked by security policy.
+func blockedCommandHint(cmd string) string {
+	switch cmd {
+	case "curl", "wget", "aria2c", "axel", "xh", "curlie", "httpie", "http-prompt":
+		return "Alternative: use the 'fetch' tool to retrieve URL content, or 'download' tool to save a URL to a file."
+	case "ssh", "scp", "telnet", "nc", "links", "lynx", "w3m":
+		return "Remote access and terminal browsers are not available in this environment."
+	case "sudo", "su", "doas":
+		return "Privilege escalation is not available. Check file permissions with 'ls -la' and work within allowed access."
+	case "vim", "vi", "nano", "emacs", "less", "more":
+		return "Alternative: use the 'view' tool to read files, 'edit' or 'write' tool to modify files."
+	default:
+		return ""
 	}
 }
 
