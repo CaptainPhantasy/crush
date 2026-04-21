@@ -43,6 +43,8 @@ type BashResponseMetadata struct {
 	WorkingDirectory string `json:"working_directory"`
 	Background       bool   `json:"background,omitempty"`
 	ShellID          string `json:"shell_id,omitempty"`
+	Truncated        bool   `json:"truncated,omitempty"`
+	TotalLines       int    `json:"total_lines,omitempty"`
 }
 
 const (
@@ -261,7 +263,8 @@ func NewBashTool(permissions permission.Service, workingDir string, attribution 
 						return fantasy.ToolResponse{}, fmt.Errorf("[Job %s] error executing command: %w", bgShell.ID, execErr)
 					}
 
-					stdout = formatOutput(stdout, stderr, execErr)
+					var truncated bool
+					stdout, truncated = formatOutput(stdout, stderr, execErr)
 
 					metadata := BashResponseMetadata{
 						StartTime:        startTime.UnixMilli(),
@@ -270,6 +273,7 @@ func NewBashTool(permissions permission.Service, workingDir string, attribution 
 						Description:      params.Description,
 						Background:       params.RunInBackground,
 						WorkingDirectory: bgShell.WorkingDir,
+						Truncated:        truncated,
 					}
 					if stdout == "" {
 						return fantasy.WithResponseMetadata(fantasy.NewTextResponse(BashNoOutput), metadata), nil
@@ -345,7 +349,7 @@ func NewBashTool(permissions permission.Service, workingDir string, attribution 
 					return fantasy.ToolResponse{}, fmt.Errorf("[Job %s] error executing command: %w", bgShell.ID, execErr)
 				}
 
-				stdout = formatOutput(stdout, stderr, execErr)
+				stdout, truncated := formatOutput(stdout, stderr, execErr)
 
 				metadata := BashResponseMetadata{
 					StartTime:        startTime.UnixMilli(),
@@ -354,6 +358,7 @@ func NewBashTool(permissions permission.Service, workingDir string, attribution 
 					Description:      params.Description,
 					Background:       params.RunInBackground,
 					WorkingDirectory: bgShell.WorkingDir,
+					Truncated:        truncated,
 				}
 				if stdout == "" {
 					return fantasy.WithResponseMetadata(fantasy.NewTextResponse(BashNoOutput), metadata), nil
@@ -376,13 +381,17 @@ func NewBashTool(permissions permission.Service, workingDir string, attribution 
 		})
 }
 
-// formatOutput formats the output of a completed command with error handling
-func formatOutput(stdout, stderr string, execErr error) string {
+// formatOutput formats the output of a completed command with error handling.
+// Returns the formatted output and whether truncation occurred.
+func formatOutput(stdout, stderr string, execErr error) (string, bool) {
 	interrupted := shell.IsInterrupt(execErr)
 	exitCode := shell.ExitCode(execErr)
 
-	stdout = truncateOutput(stdout)
-	stderr = truncateOutput(stderr)
+	var truncated bool
+	stdout, truncated = truncateOutput(stdout)
+	stderrTrunc := false
+	stderr, stderrTrunc = truncateOutput(stderr)
+	truncated = truncated || stderrTrunc
 
 	errorMessage := stderr
 	if errorMessage == "" && execErr != nil {
@@ -411,12 +420,14 @@ func formatOutput(stdout, stderr string, execErr error) string {
 		stdout += "\n" + errorMessage
 	}
 
-	return stdout
+	return stdout, truncated
 }
 
-func truncateOutput(content string) string {
+// truncateOutput truncates content to MaxOutputLength if needed.
+// Returns the (possibly truncated) content and whether truncation occurred.
+func truncateOutput(content string) (string, bool) {
 	if len(content) <= MaxOutputLength {
-		return content
+		return content, false
 	}
 
 	halfLength := MaxOutputLength / 2
@@ -424,7 +435,7 @@ func truncateOutput(content string) string {
 	end := content[len(content)-halfLength:]
 
 	truncatedLinesCount := countLines(content[halfLength : len(content)-halfLength])
-	return fmt.Sprintf("%s\n\n... [%d lines truncated] ...\n\n%s", start, truncatedLinesCount, end)
+	return fmt.Sprintf("%s\n\n... [%d lines truncated] ...\n\n%s", start, truncatedLinesCount, end), true
 }
 
 func countLines(s string) int {
