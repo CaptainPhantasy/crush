@@ -107,6 +107,11 @@ func runRipgrep(cmd *exec.Cmd, searchRoot string, limit int) ([]string, error) {
 	}
 
 	sort.SliceStable(matches, func(i, j int) bool {
+		ni := globNoiseScore(matches[i])
+		nj := globNoiseScore(matches[j])
+		if ni != nj {
+			return ni < nj // Lower noise score first
+		}
 		return len(matches[i]) < len(matches[j])
 	})
 
@@ -114,6 +119,34 @@ func runRipgrep(cmd *exec.Cmd, searchRoot string, limit int) ([]string, error) {
 		matches = matches[:limit]
 	}
 	return matches, nil
+}
+
+// globNoiseScore returns a penalty score for paths in noise directories.
+// Higher scores mean more noise. Source files score 0.
+func globNoiseScore(path string) int {
+	noiseDirs := []string{
+		"node_modules",
+		"vendor",
+		"dist",
+		"build",
+		".git",
+		"__pycache__",
+		"target",
+		".next",
+		"coverage",
+		".cache",
+		".tox",
+		".venv",
+		"venv",
+		"site-packages",
+	}
+	score := 0
+	for _, dir := range noiseDirs {
+		if strings.Contains(path, "/"+dir+"/") {
+			score += 10
+		}
+	}
+	return score
 }
 
 func normalizeFilePaths(paths []string) {

@@ -181,6 +181,11 @@ func searchFiles(ctx context.Context, pattern, rootPath, include string, limit i
 	}
 
 	sort.Slice(matches, func(i, j int) bool {
+		ni := noiseScore(matches[i].path)
+		nj := noiseScore(matches[j].path)
+		if ni != nj {
+			return ni < nj // Lower noise score first
+		}
 		return matches[i].modTime.After(matches[j].modTime)
 	})
 
@@ -388,6 +393,44 @@ func isTextFile(filePath string) bool {
 		contentType == "application/xml" ||
 		contentType == "application/javascript" ||
 		contentType == "application/x-sh"
+}
+
+// noiseScore returns a penalty score for paths in noise directories.
+// Higher scores mean more noise. Source files score 0.
+func noiseScore(path string) int {
+	noiseDirs := []string{
+		"node_modules",
+		"vendor",
+		"dist",
+		"build",
+		".git",
+		"__pycache__",
+		"target",
+		".next",
+		"coverage",
+		".cache",
+		".tox",
+		".eggs",
+		"eggs",
+		".venv",
+		"venv",
+		"site-packages",
+	}
+	score := 0
+	for _, dir := range noiseDirs {
+		if strings.Contains(path, string(filepath.Separator)+dir+string(filepath.Separator)) ||
+			strings.Contains(path, "/"+dir+"/") {
+			score += 10
+		}
+	}
+	// Generated/minified files get an additional penalty.
+	if strings.HasSuffix(path, ".min.js") || strings.HasSuffix(path, ".min.css") {
+		score += 5
+	}
+	if strings.Contains(path, ".generated.") || strings.Contains(path, ".pb.go") {
+		score += 5
+	}
+	return score
 }
 
 func globToRegex(glob string) string {
