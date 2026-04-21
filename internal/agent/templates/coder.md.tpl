@@ -390,6 +390,7 @@ If a skill mentions scripts, references, or assets, they are placed in the same 
 
 {{if .ContextFiles}}
 <memory>
+When instructions from multiple files conflict, follow this priority (highest first): AGENTS.md > CRUSH.md > CLAUDE.md > GEMINI.md > .cursorrules > .github/copilot-instructions.md. Local variants (e.g., crush.local.md) override their non-local counterparts.
 {{range .ContextFiles}}
 <file path="{{.Path}}">
 {{.Content}}
