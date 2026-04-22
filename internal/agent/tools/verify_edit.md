@@ -1,0 +1,1 @@
+Apply a single edit and immediately verify it by running typecheck, tests, and lint in one call. If any check fails, includes the error output. Turns the edit→build→test→fix cycle into one tool call.

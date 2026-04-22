@@ -1,0 +1,1 @@
+Rollback file changes to a previous edit sequence number from the write-ahead log. Shows what was rolled back. Use the WAL sequence numbers shown in edit confirmations.

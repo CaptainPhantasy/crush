@@ -1,0 +1,1 @@
+Generate a structured handoff document for continuing work in a new session. Includes changed files, pending tasks, decisions made, and blockers. Write it to HANDOFF.md in the working directory.

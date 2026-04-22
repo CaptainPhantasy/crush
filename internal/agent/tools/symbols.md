@@ -1,0 +1,1 @@
+Query code symbols (functions, types, interfaces, variables) across the project without reading individual files. Returns names, kinds, signatures, and line numbers for fast codebase navigation.

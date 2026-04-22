@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	appName              = "crush"
+	appName              = "floyd"
 	defaultDataDirectory = ".crush"
 	defaultInitializeAs  = "AGENTS.md"
 )
@@ -462,12 +462,14 @@ func allToolNames() []string {
 	return []string{
 		"agent",
 		"bash",
+		"batch",
 		"crush_info",
 		"crush_logs",
-		"job_output",
-		"job_kill",
 		"download",
 		"edit",
+		"handoff",
+		"job_output",
+		"job_kill",
 		"multiedit",
 		"lsp_diagnostics",
 		"lsp_references",
@@ -477,8 +479,11 @@ func allToolNames() []string {
 		"glob",
 		"grep",
 		"ls",
+		"rollback",
 		"sourcegraph",
+		"symbols",
 		"todos",
+		"verify_edit",
 		"view",
 		"write",
 		"list_mcp_resources",

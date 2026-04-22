@@ -1,0 +1,1 @@
+Apply multiple find-and-replace edits, creates, deletes, and moves to files in one operation. Edits run sequentially. Prefer over edit for multiple changes. Supports atomic rollback on failure and optional verification command.
