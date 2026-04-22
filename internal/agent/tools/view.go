@@ -63,6 +63,7 @@ func NewViewTool(
 	permissions permission.Service,
 	filetracker filetracker.Service,
 	skillTracker *skills.Tracker,
+	contentCache *filetracker.ContentCache,
 	workingDir string,
 	skillsPaths ...string,
 ) fantasy.AgentTool {
@@ -212,6 +213,11 @@ func NewViewTool(
 			output += "\n</file>\n"
 			output += getDiagnostics(filePath, lspManager)
 			filetracker.RecordRead(ctx, sessionID, filePath)
+
+			// Populate content cache for downstream edit operations.
+			if contentCache != nil {
+				contentCache.Put(sessionID, filePath, content)
+			}
 
 			meta := ViewResponseMetadata{
 				FilePath: filePath,

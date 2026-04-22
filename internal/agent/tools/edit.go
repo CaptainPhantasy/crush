@@ -53,11 +53,12 @@ var (
 var editDescription []byte
 
 type editContext struct {
-	ctx         context.Context
-	permissions permission.Service
-	files       history.Service
-	filetracker filetracker.Service
-	workingDir  string
+	ctx          context.Context
+	permissions  permission.Service
+	files        history.Service
+	filetracker  filetracker.Service
+	contentCache *filetracker.ContentCache
+	workingDir   string
 }
 
 func NewEditTool(
@@ -65,6 +66,7 @@ func NewEditTool(
 	permissions permission.Service,
 	files history.Service,
 	filetracker filetracker.Service,
+	contentCache *filetracker.ContentCache,
 	workingDir string,
 ) fantasy.AgentTool {
 	return fantasy.NewAgentTool(
@@ -80,7 +82,7 @@ func NewEditTool(
 			var response fantasy.ToolResponse
 			var err error
 
-			editCtx := editContext{ctx, permissions, files, filetracker, workingDir}
+			editCtx := editContext{ctx, permissions, files, filetracker, contentCache, workingDir}
 
 			if params.OldString == "" {
 				response, err = createNewFile(editCtx, params.FilePath, params.NewString, call)
@@ -176,6 +178,9 @@ func createNewFile(edit editContext, filePath, content string, call fantasy.Tool
 	}
 
 	edit.filetracker.RecordRead(edit.ctx, sessionID, filePath)
+	if edit.contentCache != nil {
+		edit.contentCache.Invalidate(sessionID, filePath)
+	}
 
 	return fantasy.WithResponseMetadata(
 		fantasy.NewTextResponse("File created: "+filePath),
@@ -308,6 +313,9 @@ func deleteContent(edit editContext, filePath, oldString string, replaceAll bool
 	}
 
 	edit.filetracker.RecordRead(edit.ctx, sessionID, filePath)
+	if edit.contentCache != nil {
+		edit.contentCache.Invalidate(sessionID, filePath)
+	}
 
 	return fantasy.WithResponseMetadata(
 		fantasy.NewTextResponse("Content deleted from file: "+filePath),
@@ -440,6 +448,9 @@ func replaceContent(edit editContext, filePath, oldString, newString string, rep
 	}
 
 	edit.filetracker.RecordRead(edit.ctx, sessionID, filePath)
+	if edit.contentCache != nil {
+		edit.contentCache.Invalidate(sessionID, filePath)
+	}
 
 	return fantasy.WithResponseMetadata(
 		fantasy.NewTextResponse("Content replaced in file: "+filePath),

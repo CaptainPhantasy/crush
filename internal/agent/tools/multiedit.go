@@ -62,6 +62,7 @@ func NewMultiEditTool(
 	permissions permission.Service,
 	files history.Service,
 	filetracker filetracker.Service,
+	contentCache *filetracker.ContentCache,
 	workingDir string,
 ) fantasy.AgentTool {
 	return fantasy.NewAgentTool(
@@ -86,7 +87,7 @@ func NewMultiEditTool(
 			var response fantasy.ToolResponse
 			var err error
 
-			editCtx := editContext{ctx, permissions, files, filetracker, workingDir}
+			editCtx := editContext{ctx, permissions, files, filetracker, contentCache, workingDir}
 			// Handle file creation case (first edit has empty old_string)
 			if len(params.Edits) > 0 && params.Edits[0].OldString == "" {
 				response, err = processMultiEditWithCreation(editCtx, params, call)
@@ -216,6 +217,9 @@ func processMultiEditWithCreation(edit editContext, params MultiEditParams, call
 	}
 
 	edit.filetracker.RecordRead(edit.ctx, sessionID, params.FilePath)
+	if edit.contentCache != nil {
+		edit.contentCache.Invalidate(sessionID, params.FilePath)
+	}
 
 	var message string
 	if len(failedEdits) > 0 {
@@ -373,6 +377,9 @@ func processMultiEditExistingFile(edit editContext, params MultiEditParams, call
 	}
 
 	edit.filetracker.RecordRead(edit.ctx, sessionID, params.FilePath)
+	if edit.contentCache != nil {
+		edit.contentCache.Invalidate(sessionID, params.FilePath)
+	}
 
 	var message string
 	if len(failedEdits) > 0 {

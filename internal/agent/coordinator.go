@@ -95,6 +95,9 @@ type coordinator struct {
 	activeSkills []*skills.Skill // Post-filter: active skills only.
 	skillTracker *skills.Tracker
 
+	// Content cache for eliminating redundant file reads.
+	contentCache *filetracker.ContentCache
+
 	readyWg errgroup.Group
 }
 
@@ -112,6 +115,7 @@ func NewCoordinator(
 	// Discover skills once at session start.
 	allSkills, activeSkills := discoverSkills(cfg)
 	skillTracker := skills.NewTracker(activeSkills)
+	contentCache := newContentCache(100)
 
 	c := &coordinator{
 		cfg:          cfg,
@@ -126,6 +130,7 @@ func NewCoordinator(
 		allSkills:    allSkills,
 		activeSkills: activeSkills,
 		skillTracker: skillTracker,
+		contentCache: contentCache,
 	}
 
 	agentCfg, ok := cfg.Config().Agents[config.AgentCoder]
@@ -470,16 +475,16 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent) ([]fan
 		tools.NewJobOutputTool(),
 		tools.NewJobKillTool(),
 		tools.NewDownloadTool(c.permissions, c.cfg.WorkingDir(), nil),
-		tools.NewEditTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir()),
-		tools.NewMultiEditTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir()),
+		tools.NewEditTool(c.lspManager, c.permissions, c.history, c.filetracker, c.contentCache, c.cfg.WorkingDir()),
+		tools.NewMultiEditTool(c.lspManager, c.permissions, c.history, c.filetracker, c.contentCache, c.cfg.WorkingDir()),
 		tools.NewFetchTool(c.permissions, c.cfg.WorkingDir(), nil),
 		tools.NewGlobTool(c.cfg.WorkingDir()),
 		tools.NewGrepTool(c.cfg.WorkingDir(), c.cfg.Config().Tools.Grep),
 		tools.NewLsTool(c.permissions, c.cfg.WorkingDir(), c.cfg.Config().Tools.Ls),
 		tools.NewSourcegraphTool(nil),
 		tools.NewTodosTool(c.sessions),
-		tools.NewViewTool(c.lspManager, c.permissions, c.filetracker, c.skillTracker, c.cfg.WorkingDir(), c.cfg.Config().Options.SkillsPaths...),
-		tools.NewWriteTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir()),
+		tools.NewViewTool(c.lspManager, c.permissions, c.filetracker, c.skillTracker, c.contentCache, c.cfg.WorkingDir(), c.cfg.Config().Options.SkillsPaths...),
+		tools.NewWriteTool(c.lspManager, c.permissions, c.history, c.filetracker, c.contentCache, c.cfg.WorkingDir()),
 		// Phase 2: Tool Efficiency
 		tools.NewBatchTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir()),
 		tools.NewVerifyEditTool(c.lspManager, c.permissions, c.history, c.filetracker, c.cfg.WorkingDir()),
@@ -488,6 +493,15 @@ func (c *coordinator) buildTools(ctx context.Context, agent config.Agent) ([]fan
 		// Phase 4: Advanced Capabilities
 		tools.NewSymbolsTool(c.permissions, c.cfg.WorkingDir(), buildSymbolIndex(c.cfg.WorkingDir())),
 		tools.NewHandoffTool(c.permissions, c.cfg.WorkingDir()),
+		// Phase 5: Interoperability
+		tools.NewApplyPatchTool(c.permissions, c.cfg.WorkingDir()),
+		// Phase 6: Structured Data Query
+		tools.NewJqTool(c.permissions, c.cfg.WorkingDir()),
+		tools.NewYqTool(c.permissions, c.cfg.WorkingDir()),
+		// Phase 7: Agent Meta-Tools
+		tools.NewThinkTool(),
+		tools.NewWorktreeTool(c.permissions, c.cfg.WorkingDir()),
+		tools.NewRuleFileTool(c.permissions, c.cfg.WorkingDir()),
 	)
 
 	// Add LSP tools if user has configured LSPs or auto_lsp is enabled (nil or true).
@@ -1094,6 +1108,12 @@ func discoverSkills(cfg *config.ConfigStore) (allSkills, activeSkills []*skills.
 	}
 	activeSkills = skills.Filter(allSkills, disabledSkills)
 	return allSkills, activeSkills
+}
+
+// newContentCache creates a file content cache. Wraps the filetracker package
+// call to avoid shadowing by the coordinator's filetracker field/parameter.
+func newContentCache(maxSize int) *filetracker.ContentCache {
+	return filetracker.NewContentCache(maxSize)
 }
 
 // buildSymbolIndex creates a structural code index for the working directory.

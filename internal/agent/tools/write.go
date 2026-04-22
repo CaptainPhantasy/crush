@@ -49,6 +49,7 @@ func NewWriteTool(
 	permissions permission.Service,
 	files history.Service,
 	filetracker filetracker.Service,
+	contentCache *filetracker.ContentCache,
 	workingDir string,
 ) fantasy.AgentTool {
 	return fantasy.NewAgentTool(
@@ -160,6 +161,9 @@ func NewWriteTool(
 			}
 
 			filetracker.RecordRead(ctx, sessionID, filePath)
+			if contentCache != nil {
+				contentCache.Invalidate(sessionID, filePath)
+			}
 
 			notifyLSPs(ctx, lspManager, params.FilePath)
 
