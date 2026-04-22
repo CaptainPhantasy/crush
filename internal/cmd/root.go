@@ -70,7 +70,7 @@ func init() {
 }
 
 var rootCmd = &cobra.Command{
-	Use:   "crush",
+	Use:   "floyd",
 	Short: "A terminal-first AI assistant for software development",
 	Long:  "A glamorous, terminal-first AI assistant for software development and adjacent tasks",
 	Example: `
@@ -78,10 +78,10 @@ var rootCmd = &cobra.Command{
 crush
 
 # Run non-interactively
-crush run "Guess my 5 favorite Pokémon"
+floyd run "Guess my 5 favorite Pokémon"
 
 # Run a non-interactively with pipes and redirection
-cat README.md | crush run "make this more glamorous" > GLAMOROUS_README.md
+cat README.md | floyd run "make this more glamorous" > GLAMOROUS_README.md
 
 # Run with debug logging in a specific directory
 crush --debug --cwd /path/to/project
