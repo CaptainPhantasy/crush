@@ -1414,6 +1414,28 @@ func (m *UI) handleDialogMsg(msg tea.Msg) tea.Cmd {
 		cmds = append(cmds, m.initializeProject())
 		m.dialog.CloseDialog(dialog.CommandsID)
 
+	// --- Floyd-exclusive action handlers (transplanted from Floyd V5) ---
+	case dialog.ActionCycleTheme:
+		m.cycleTheme(1)
+		m.dialog.CloseDialog(dialog.CommandsID)
+	case dialog.ActionCycleThemeReverse:
+		m.cycleTheme(-1)
+		m.dialog.CloseDialog(dialog.CommandsID)
+	case dialog.ActionToggleMCP:
+		cmds = append(cmds, m.toggleMCP(msg.Name))
+		m.dialog.CloseDialog(dialog.CommandsID)
+	case dialog.ActionConfigAudit:
+		m.dialog.CloseDialog(dialog.CommandsID)
+		cmds = append(cmds, m.openConfigAuditDialog())
+	case dialog.ActionSelectAgent:
+		m.dialog.CloseDialog(dialog.AgentLibraryID)
+		m.dialog.CloseDialog(dialog.CommandsID)
+	case dialog.ActionSelectSkill:
+		m.dialog.CloseDialog(dialog.SkillsLibraryID)
+		m.dialog.CloseDialog(dialog.CommandsID)
+	case dialog.ActionRenameSession:
+		m.dialog.CloseDialog(dialog.CommandsID)
+
 	case dialog.ActionSelectModel:
 		if m.isAgentBusy() {
 			cmds = append(cmds, util.ReportWarn("Agent is busy, please wait..."))
@@ -3087,6 +3109,27 @@ func (m *UI) openDialog(id string) tea.Cmd {
 		if cmd := m.openQuitDialog(); cmd != nil {
 			cmds = append(cmds, cmd)
 		}
+	// --- Floyd-exclusive dialogs (transplanted from Floyd V5) ---
+	case dialog.MCPServersID:
+		if cmd := m.openMCPServersDialog(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.ConfigAuditID:
+		if cmd := m.openConfigAuditDialog(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.AgentLibraryID:
+		if cmd := m.openAgentLibrary(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.SkillsLibraryID:
+		if cmd := m.openSkillsLibrary(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	case dialog.PluginsLibraryID:
+		if cmd := m.openPluginsLibrary(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
 	default:
 		// Unknown dialog
 		break
@@ -3135,21 +3178,20 @@ func (m *UI) openCommandsDialog() tea.Cmd {
 	}
 
 	var sessionID string
-	hasSession := m.session != nil
-	if hasSession {
+	if m.session != nil {
 		sessionID = m.session.ID
 	}
-	hasTodos := hasSession && hasIncompleteTodos(m.session.Todos)
-	hasQueue := m.promptQueue > 0
 
-	commands, err := dialog.NewCommands(m.com, sessionID, hasSession, hasTodos, hasQueue, m.customCommands, m.mcpPrompts)
+	agentsDirs := []string{filepath.Join(config.GlobalConfigData(), "agents")}
+	skillsDirs := config.GlobalSkillsDirs()
+	commands, err := dialog.NewCommands(m.com, sessionID, m.customCommands, m.mcpPrompts, agentsDirs, skillsDirs)
 	if err != nil {
 		return util.ReportError(err)
 	}
 
 	m.dialog.OpenDialog(commands)
 
-	return commands.InitialCmd()
+	return nil
 }
 
 // openReasoningDialog opens the reasoning effort dialog.
@@ -3651,4 +3693,137 @@ func renderLogo(t *styles.Styles, compact bool, width int) string {
 		VersionColor: t.LogoVersionColor,
 		Width:        width,
 	})
+}
+
+// --- Floyd-exclusive dialog openers (transplanted from Floyd V5) ---
+
+// openMCPServersDialog opens the MCP servers management dialog.
+func (m *UI) openMCPServersDialog() tea.Cmd {
+	if m.dialog.ContainsDialog(dialog.MCPServersID) {
+		m.dialog.BringToFront(dialog.MCPServersID)
+		return nil
+	}
+
+	mcpDialog, err := dialog.NewMCPServers(m.com)
+	if err != nil {
+		return util.ReportError(err)
+	}
+
+	m.dialog.OpenDialog(mcpDialog)
+	return nil
+}
+
+// toggleMCP toggles the enabled/disabled state of an MCP server.
+func (m *UI) toggleMCP(name string) tea.Cmd {
+	cfg := m.com.Config()
+
+	mcpConfig, exists := cfg.MCP[name]
+	if !exists {
+		return util.ReportError(fmt.Errorf("MCP server %q not found", name))
+	}
+
+	mcpConfig.Disabled = !mcpConfig.Disabled
+	cfg.MCP[name] = mcpConfig
+
+	configKey := fmt.Sprintf("mcp.%s.disabled", name)
+	if err := m.com.Workspace.SetConfigField(config.ScopeGlobal, configKey, mcpConfig.Disabled); err != nil {
+		return util.ReportError(fmt.Errorf("failed to save MCP config: %w", err))
+	}
+
+	status := "enabled"
+	if mcpConfig.Disabled {
+		status = "disabled"
+	}
+	return func() tea.Msg {
+		return util.NewInfoMsg(fmt.Sprintf("MCP server %q %s (restart session to apply)", name, status))
+	}
+}
+
+// openConfigAuditDialog opens the config audit dialog.
+func (m *UI) openConfigAuditDialog() tea.Cmd {
+	if m.dialog.ContainsDialog(dialog.ConfigAuditID) {
+		m.dialog.BringToFront(dialog.ConfigAuditID)
+		return nil
+	}
+
+	globalConfigPath := config.GlobalConfig()
+	var projectConfigPath string
+
+	if cfg := m.com.Config(); cfg != nil {
+		workingDir := m.com.Workspace.WorkingDir()
+		configNames := []string{"crush.json", ".crush.json", "floyd.json", ".floyd.json"}
+		for _, name := range configNames {
+			path := filepath.Join(workingDir, name)
+			if _, err := os.Stat(path); err == nil {
+				projectConfigPath = path
+				break
+			}
+		}
+	}
+
+	audit := dialog.RunConfigAudit(globalConfigPath, projectConfigPath, nil)
+
+	configAuditDialog, err := dialog.NewConfigAudit(m.com, audit)
+	if err != nil {
+		return util.ReportError(err)
+	}
+
+	m.dialog.OpenDialog(configAuditDialog)
+	return nil
+}
+
+// openAgentLibrary opens the agent library dialog.
+func (m *UI) openAgentLibrary() tea.Cmd {
+	if m.dialog.ContainsDialog(dialog.AgentLibraryID) {
+		m.dialog.BringToFront(dialog.AgentLibraryID)
+		return nil
+	}
+
+	agentsDirs := []string{filepath.Join(config.GlobalConfigData(), "agents")}
+	agentLibrary, err := dialog.NewAgentLibrary(m.com, agentsDirs)
+	if err != nil {
+		return util.ReportError(err)
+	}
+
+	m.dialog.OpenDialog(agentLibrary)
+	return nil
+}
+
+// openSkillsLibrary opens the skills library dialog.
+func (m *UI) openSkillsLibrary() tea.Cmd {
+	if m.dialog.ContainsDialog(dialog.SkillsLibraryID) {
+		m.dialog.BringToFront(dialog.SkillsLibraryID)
+		return nil
+	}
+
+	skillsDirs := config.GlobalSkillsDirs()
+	skillsLibrary, err := dialog.NewSkillsLibrary(m.com, skillsDirs)
+	if err != nil {
+		return util.ReportError(err)
+	}
+
+	m.dialog.OpenDialog(skillsLibrary)
+	return nil
+}
+
+// openPluginsLibrary opens the plugins library dialog.
+func (m *UI) openPluginsLibrary() tea.Cmd {
+	if m.dialog.ContainsDialog(dialog.PluginsLibraryID) {
+		m.dialog.BringToFront(dialog.PluginsLibraryID)
+		return nil
+	}
+
+	pluginsLibrary, err := dialog.NewPluginsLibrary(m.com)
+	if err != nil {
+		return util.ReportError(err)
+	}
+
+	m.dialog.OpenDialog(pluginsLibrary)
+	return nil
+}
+
+// cycleTheme stubs theme cycling (Floyd V5 feature — not yet ported).
+func (m *UI) cycleTheme(direction int) {
+	// Theme cycling requires porting Floyd's full theme preset system.
+	// Stubbed for now — no visual effect.
 }

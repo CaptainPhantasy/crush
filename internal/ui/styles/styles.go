@@ -1410,3 +1410,9 @@ func chromaStyle(style ansi.StylePrimitive) string {
 
 	return s.String()
 }
+
+// ActiveTheme returns the name of the currently active theme.
+// Floyd-Fork stub — Crush doesn't have theme presets yet.
+func (s *Styles) ActiveTheme() string {
+	return "default"
+}

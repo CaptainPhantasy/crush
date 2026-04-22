@@ -1,6 +1,7 @@
 package dialog
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -9,12 +10,14 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/crush/internal/agents"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/config"
+	"github.com/charmbracelet/crush/internal/skills"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
 	"github.com/charmbracelet/crush/internal/ui/styles"
-	uv "github.com/charmbracelet/ultraviolet"
 )
 
 // CommandsID is the identifier for the commands dialog.
@@ -24,23 +27,41 @@ const CommandsID = "commands"
 type CommandType uint
 
 // String returns the string representation of the CommandType.
-func (c CommandType) String() string { return []string{"System", "User", "MCP"}[c] }
+func (c CommandType) String() string { 
+	switch c {
+	case SystemCommands:
+		return "System"
+	case UserCommands:
+		return "User"
+	case MCPPrompts:
+		return "MCP"
+	case Agents:
+		return "Agents"
+	case Skills:
+		return "Skills"
+	case Plugins:
+		return "Plugins"
+	default:
+		return "System"
+	}
+}
 
 const (
-	sidebarCompactModeBreakpoint = 120
+	sidebarCompactModeBreakpoint   = 120
+	defaultCommandsDialogMaxHeight = 32
+	defaultCommandsDialogMaxWidth  = 100
 )
 
 const (
 	SystemCommands CommandType = iota
 	UserCommands
 	MCPPrompts
+	Agents       // Added for extensibility agents
+	Skills       // Added for extensibility skills  
+	Plugins      // Added for extensibility plugins
 )
 
 // Commands represents a dialog that shows available commands.
-type dockerMCPAvailabilityCheckedMsg struct {
-	available bool
-}
-
 type Commands struct {
 	com    *common.Common
 	keyMap struct {
@@ -48,16 +69,22 @@ type Commands struct {
 		UpDown,
 		Next,
 		Previous,
+		ThemeNext,
+		ThemePrev,
 		Tab,
 		ShiftTab,
+		Jump1,
+		Jump2,
+		Jump3,
+		Jump4,
+		Jump5,
+		Jump6,
+		Expand,
 		Close key.Binding
 	}
 
-	sessionID  string
-	hasSession bool
-	hasTodos   bool
-	hasQueue   bool
-	selected   CommandType
+	sessionID string // can be empty for non-session-specific commands
+	selected  CommandType
 
 	spinner spinner.Model
 	loading bool
@@ -70,24 +97,55 @@ type Commands struct {
 
 	customCommands []commands.CustomCommand
 	mcpPrompts     []commands.MCPPrompt
-
-	dockerMCPAvailable     *bool
-	dockerMCPCheckInFlight bool
+	agentItems     []CommandItem  // Added for extensibility agents
+	skillItems     []CommandItem  // Added for extensibility skills
+	pluginItems    []CommandItem  // Added for extensibility plugins
 }
 
 var _ Dialog = (*Commands)(nil)
 
 // NewCommands creates a new commands dialog.
-func NewCommands(com *common.Common, sessionID string, hasSession, hasTodos, hasQueue bool, customCommands []commands.CustomCommand, mcpPrompts []commands.MCPPrompt) (*Commands, error) {
+func NewCommands(com *common.Common, sessionID string, customCommands []commands.CustomCommand, mcpPrompts []commands.MCPPrompt, agentsDirs []string, skillsDirs []string) (*Commands, error) {
 	c := &Commands{
 		com:            com,
 		selected:       SystemCommands,
 		sessionID:      sessionID,
-		hasSession:     hasSession,
-		hasTodos:       hasTodos,
-		hasQueue:       hasQueue,
 		customCommands: customCommands,
 		mcpPrompts:     mcpPrompts,
+		agentItems:     []CommandItem{},
+		skillItems:     []CommandItem{},
+		pluginItems:    []CommandItem{},
+	}
+
+	// Populate Agents
+	for _, dir := range agentsDirs {
+		loaded, _ := agents.LoadAgents(dir)
+		for _, agent := range loaded {
+			action := ActionSelectAgent{
+				AgentName:        agent.Name,
+				AgentDescription: agent.Description,
+				SystemPrompt:     agent.SystemPrompt,
+			}
+			c.agentItems = append(c.agentItems, *NewCommandItemWithDescription(com.Styles, "agent_"+agent.Name, agent.Name, agent.Description, "", action))
+		}
+	}
+
+	// Populate Skills
+	loadedSkills := skills.Discover(skillsDirs)
+	for _, skill := range loadedSkills {
+		action := ActionSelectSkill{
+			SkillName:        skill.Name,
+			SkillDescription: skill.Description,
+			SkillContent:     skill.Instructions,
+			SkillCategory:    skill.Category,
+		}
+		c.skillItems = append(c.skillItems, *NewCommandItemWithDescription(com.Styles, "skill_"+skill.Name, skill.Name, skill.Description, "", action))
+	}
+
+	// Populate Plugins (MCP)
+	for name, mcpCfg := range com.Config().MCP {
+		action := ActionOpenDialog{MCPServersID} // Shortcut to MCP manager
+		c.pluginItems = append(c.pluginItems, *NewCommandItem(com.Styles, "mcp_"+name, name, string(mcpCfg.Type), action))
 	}
 
 	help := help.New()
@@ -121,6 +179,14 @@ func NewCommands(com *common.Common, sessionID string, hasSession, hasTodos, has
 		key.WithKeys("up", "ctrl+p"),
 		key.WithHelp("↑", "previous item"),
 	)
+	c.keyMap.ThemeNext = key.NewBinding(
+		key.WithKeys("right"),
+		key.WithHelp("→", "next theme"),
+	)
+	c.keyMap.ThemePrev = key.NewBinding(
+		key.WithKeys("left"),
+		key.WithHelp("←", "prev theme"),
+	)
 	c.keyMap.Tab = key.NewBinding(
 		key.WithKeys("tab"),
 		key.WithHelp("tab", "switch selection"),
@@ -129,13 +195,16 @@ func NewCommands(com *common.Common, sessionID string, hasSession, hasTodos, has
 		key.WithKeys("shift+tab"),
 		key.WithHelp("shift+tab", "switch selection prev"),
 	)
+	c.keyMap.Jump1 = key.NewBinding(key.WithKeys("alt+1"), key.WithHelp("alt+1", "system"))
+	c.keyMap.Jump2 = key.NewBinding(key.WithKeys("alt+2"), key.WithHelp("alt+2", "user"))
+	c.keyMap.Jump3 = key.NewBinding(key.WithKeys("alt+3"), key.WithHelp("alt+3", "mcp"))
+	c.keyMap.Jump4 = key.NewBinding(key.WithKeys("alt+4"), key.WithHelp("alt+4", "agents"))
+	c.keyMap.Jump5 = key.NewBinding(key.WithKeys("alt+5"), key.WithHelp("alt+5", "skills"))
+	c.keyMap.Jump6 = key.NewBinding(key.WithKeys("alt+6"), key.WithHelp("alt+6", "plugins"))
+	c.keyMap.Expand = key.NewBinding(key.WithKeys("e"), key.WithHelp("e", "expand"))
 	closeKey := CloseKey
 	closeKey.SetHelp("esc", "cancel")
 	c.keyMap.Close = closeKey
-
-	if available, known := config.DockerMCPAvailabilityCached(); known {
-		c.dockerMCPAvailable = &available
-	}
 
 	// Set initial commands
 	c.setCommandItems(c.selected)
@@ -153,16 +222,17 @@ func (c *Commands) ID() string {
 	return CommandsID
 }
 
+// SetSessionID updates the session ID and refreshes commands.
+func (c *Commands) SetSessionID(sessionID string) {
+	if c.sessionID != sessionID {
+		c.sessionID = sessionID
+		c.setCommandItems(c.selected)
+	}
+}
+
 // HandleMsg implements [Dialog].
 func (c *Commands) HandleMsg(msg tea.Msg) Action {
 	switch msg := msg.(type) {
-	case dockerMCPAvailabilityCheckedMsg:
-		c.dockerMCPAvailable = &msg.available
-		c.dockerMCPCheckInFlight = false
-		if c.selected == SystemCommands {
-			c.setCommandItems(c.selected)
-		}
-		return nil
 	case spinner.TickMsg:
 		if c.loading {
 			var cmd tea.Cmd
@@ -177,23 +247,35 @@ func (c *Commands) HandleMsg(msg tea.Msg) Action {
 			c.list.Focus()
 			if c.list.IsSelectedFirst() {
 				c.list.SelectLast()
-			} else {
-				c.list.SelectPrev()
+				c.list.ScrollToBottom()
+				break
 			}
+			c.list.SelectPrev()
 			c.list.ScrollToSelected()
 		case key.Matches(msg, c.keyMap.Next):
 			c.list.Focus()
 			if c.list.IsSelectedLast() {
 				c.list.SelectFirst()
-			} else {
-				c.list.SelectNext()
+				c.list.ScrollToTop()
+				break
 			}
+			c.list.SelectNext()
 			c.list.ScrollToSelected()
 		case key.Matches(msg, c.keyMap.Select):
 			if selectedItem := c.list.SelectedItem(); selectedItem != nil {
 				if item, ok := selectedItem.(*CommandItem); ok && item != nil {
 					return item.Action()
 				}
+			}
+		case key.Matches(msg, c.keyMap.ThemeNext):
+			// Right arrow cycles theme forward when on the theme item.
+			if item, ok := c.list.SelectedItem().(*CommandItem); ok && item != nil && item.ID() == "cycle_theme" {
+				return ActionCycleTheme{}
+			}
+		case key.Matches(msg, c.keyMap.ThemePrev):
+			// Left arrow cycles theme backward when on the theme item.
+			if item, ok := c.list.SelectedItem().(*CommandItem); ok && item != nil && item.ID() == "cycle_theme" {
+				return ActionCycleThemeReverse{}
 			}
 		case key.Matches(msg, c.keyMap.Tab):
 			if len(c.customCommands) > 0 || len(c.mcpPrompts) > 0 {
@@ -204,6 +286,31 @@ func (c *Commands) HandleMsg(msg tea.Msg) Action {
 			if len(c.customCommands) > 0 || len(c.mcpPrompts) > 0 {
 				c.selected = c.previousCommandType()
 				c.setCommandItems(c.selected)
+			}
+		case key.Matches(msg, c.keyMap.Jump1):
+			c.setCommandItems(SystemCommands)
+		case key.Matches(msg, c.keyMap.Jump2):
+			if len(c.customCommands) > 0 {
+				c.setCommandItems(UserCommands)
+			}
+		case key.Matches(msg, c.keyMap.Jump3):
+			if len(c.mcpPrompts) > 0 {
+				c.setCommandItems(MCPPrompts)
+			}
+		case key.Matches(msg, c.keyMap.Jump4):
+			c.setCommandItems(Agents)
+		case key.Matches(msg, c.keyMap.Jump5):
+			c.setCommandItems(Skills)
+		case key.Matches(msg, c.keyMap.Jump6):
+			c.setCommandItems(Plugins)
+		case key.Matches(msg, c.keyMap.Expand):
+			selectedItem := c.list.SelectedItem()
+			if selectedItem == nil {
+				break
+			}
+			if cmdItem, ok := selectedItem.(*CommandItem); ok {
+				cmdItem.expanded = !cmdItem.expanded
+				cmdItem.cache = nil // Clear cache to re-render
 			}
 		default:
 			var cmd tea.Cmd
@@ -225,48 +332,38 @@ func (c *Commands) HandleMsg(msg tea.Msg) Action {
 	return nil
 }
 
-func checkDockerMCPAvailabilityCmd() tea.Cmd {
-	return func() tea.Msg {
-		return dockerMCPAvailabilityCheckedMsg{available: config.RefreshDockerMCPAvailability()}
-	}
-}
-
-func (c *Commands) InitialCmd() tea.Cmd {
-	if c.dockerMCPAvailable != nil || c.dockerMCPCheckInFlight {
-		return nil
-	}
-	c.dockerMCPCheckInFlight = true
-	return checkDockerMCPAvailabilityCmd()
-}
-
 // Cursor returns the cursor position relative to the dialog.
 func (c *Commands) Cursor() *tea.Cursor {
 	return InputCursor(c.com.Styles, c.input.Cursor())
 }
 
-// commandsRadioView generates the command type selector radio buttons.
-func commandsRadioView(sty *styles.Styles, selected CommandType, hasUserCmds bool, hasMCPPrompts bool) string {
-	if !hasUserCmds && !hasMCPPrompts {
-		return ""
-	}
+// commandsRadioView generates the command type selector radio buttons with counts.
+func (c *Commands) commandsRadioView(sty *styles.Styles) string {
+	hasUserCmds := len(c.customCommands) > 0
+	hasMCPPrompts := len(c.mcpPrompts) > 0
 
-	selectedFn := func(t CommandType) string {
-		if t == selected {
-			return sty.RadioOn.Padding(0, 1).Render() + sty.HalfMuted.Render(t.String())
+	selectedFn := func(t CommandType, label string) string {
+		if t == c.selected {
+			return sty.RadioOn.Padding(0, 1).Render() + sty.Base.Bold(true).Render(label)
 		}
-		return sty.RadioOff.Padding(0, 1).Render() + sty.HalfMuted.Render(t.String())
+		return sty.RadioOff.Padding(0, 1).Render() + sty.HalfMuted.Render(label)
 	}
 
 	parts := []string{
-		selectedFn(SystemCommands),
+		selectedFn(SystemCommands, "System"),
 	}
 
 	if hasUserCmds {
-		parts = append(parts, selectedFn(UserCommands))
+		parts = append(parts, selectedFn(UserCommands, fmt.Sprintf("User (%d)", len(c.customCommands))))
 	}
 	if hasMCPPrompts {
-		parts = append(parts, selectedFn(MCPPrompts))
+		parts = append(parts, selectedFn(MCPPrompts, fmt.Sprintf("MCP (%d)", len(c.mcpPrompts))))
 	}
+
+	// Always include Agents, Skills, Plugins tabs
+	parts = append(parts, selectedFn(Agents, "Agents"))
+	parts = append(parts, selectedFn(Skills, "Skills"))
+	parts = append(parts, selectedFn(Plugins, "Plugins"))
 
 	return strings.Join(parts, " ")
 }
@@ -274,8 +371,8 @@ func commandsRadioView(sty *styles.Styles, selected CommandType, hasUserCmds boo
 // Draw implements [Dialog].
 func (c *Commands) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	t := c.com.Styles
-	width := max(0, min(defaultDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalBorderSize()))
-	height := max(0, min(defaultDialogHeight, area.Dy()-t.Dialog.View.GetVerticalBorderSize()))
+	width := max(0, min(defaultCommandsDialogMaxWidth, area.Dx()-t.Dialog.View.GetHorizontalBorderSize()))
+	height := max(0, min(defaultCommandsDialogMaxHeight, area.Dy()-t.Dialog.View.GetVerticalBorderSize()))
 	if area.Dx() != c.windowWidth && c.selected == SystemCommands {
 		c.windowWidth = area.Dx()
 		// since some items in the list depend on width (e.g. toggle sidebar command),
@@ -296,7 +393,7 @@ func (c *Commands) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	rc := NewRenderContext(t, width)
 	rc.Title = "Commands"
-	rc.TitleInfo = commandsRadioView(t, c.selected, len(c.customCommands) > 0, len(c.mcpPrompts) > 0)
+	rc.TitleInfo = c.commandsRadioView(t)
 	inputView := t.Dialog.InputPrompt.Render(c.input.View())
 	rc.AddPart(inputView)
 	listView := t.Dialog.List.Height(c.list.Height()).Render(c.list.Render())
@@ -339,9 +436,6 @@ func (c *Commands) nextCommandType() CommandType {
 		if len(c.customCommands) > 0 {
 			return UserCommands
 		}
-		if len(c.mcpPrompts) > 0 {
-			return MCPPrompts
-		}
 		fallthrough
 	case UserCommands:
 		if len(c.mcpPrompts) > 0 {
@@ -349,6 +443,12 @@ func (c *Commands) nextCommandType() CommandType {
 		}
 		fallthrough
 	case MCPPrompts:
+		return Agents
+	case Agents:
+		return Skills
+	case Skills:
+		return Plugins
+	case Plugins:
 		return SystemCommands
 	default:
 		return SystemCommands
@@ -359,13 +459,7 @@ func (c *Commands) nextCommandType() CommandType {
 func (c *Commands) previousCommandType() CommandType {
 	switch c.selected {
 	case SystemCommands:
-		if len(c.mcpPrompts) > 0 {
-			return MCPPrompts
-		}
-		if len(c.customCommands) > 0 {
-			return UserCommands
-		}
-		return SystemCommands
+		return Plugins
 	case UserCommands:
 		return SystemCommands
 	case MCPPrompts:
@@ -373,6 +467,18 @@ func (c *Commands) previousCommandType() CommandType {
 			return UserCommands
 		}
 		return SystemCommands
+	case Agents:
+		if len(c.mcpPrompts) > 0 {
+			return MCPPrompts
+		}
+		if len(c.customCommands) > 0 {
+			return UserCommands
+		}
+		return SystemCommands
+	case Skills:
+		return Agents
+	case Plugins:
+		return Skills
 	default:
 		return SystemCommands
 	}
@@ -407,6 +513,18 @@ func (c *Commands) setCommandItems(commandType CommandType) {
 			}
 			commandItems = append(commandItems, NewCommandItem(c.com.Styles, "mcp_"+cmd.ID, cmd.PromptID, "", action))
 		}
+	case Agents:
+		for i := range c.agentItems {
+			commandItems = append(commandItems, &c.agentItems[i])
+		}
+	case Skills:
+		for i := range c.skillItems {
+			commandItems = append(commandItems, &c.skillItems[i])
+		}
+	case Plugins:
+		for i := range c.pluginItems {
+			commandItems = append(commandItems, &c.pluginItems[i])
+		}
 	}
 
 	c.list.SetItems(commandItems...)
@@ -419,15 +537,22 @@ func (c *Commands) setCommandItems(commandType CommandType) {
 // defaultCommands returns the list of default system commands.
 func (c *Commands) defaultCommands() []*CommandItem {
 	commands := []*CommandItem{
+		NewCommandItem(c.com.Styles, "toggle_terminal", "💻 Open Terminal", "ctrl+t", ActionToggleTerminal{}),
 		NewCommandItem(c.com.Styles, "new_session", "New Session", "ctrl+n", ActionNewSession{}),
 		NewCommandItem(c.com.Styles, "switch_session", "Sessions", "ctrl+s", ActionOpenDialog{SessionsID}),
 		NewCommandItem(c.com.Styles, "switch_model", "Switch Model", "ctrl+l", ActionOpenDialog{ModelsID}),
+		NewCommandItem(c.com.Styles, "agent_library", "Agent Library", "", ActionOpenDialog{AgentLibraryID}),
+		NewCommandItem(c.com.Styles, "skills_library", "Skills Library", "", ActionOpenDialog{SkillsLibraryID}),
+		NewCommandItem(c.com.Styles, "plugins_library", "Plugins Library", "", ActionOpenDialog{PluginsLibraryID}),
 	}
 
 	// Only show compact command if there's an active session
-	if c.hasSession {
+	if c.sessionID != "" {
 		commands = append(commands, NewCommandItem(c.com.Styles, "summarize", "Summarize Session", "", ActionSummarize{SessionID: c.sessionID}))
+		commands = append(commands, NewCommandItem(c.com.Styles, "rename_session", "Rename Session", "", ActionRenameSession{SessionID: c.sessionID}))
 	}
+	// Export Session is always visible but requires an active session to work
+	commands = append(commands, NewCommandItem(c.com.Styles, "export_session", "Export Session", "", ActionExportSession{SessionID: c.sessionID}))
 
 	// Add reasoning toggle for models that support it
 	cfg := c.com.Config()
@@ -455,79 +580,49 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		}
 	}
 	// Only show toggle compact mode command if window width is larger than compact breakpoint (120)
-	if c.windowWidth >= sidebarCompactModeBreakpoint && c.hasSession {
+	if c.windowWidth >= sidebarCompactModeBreakpoint && c.sessionID != "" {
 		commands = append(commands, NewCommandItem(c.com.Styles, "toggle_sidebar", "Toggle Sidebar", "", ActionToggleCompactMode{}))
 	}
-	if c.hasSession {
-		cfgPrime := c.com.Config()
-		agentCfg := cfgPrime.Agents[config.AgentCoder]
-		model := cfgPrime.GetModelByType(agentCfg.Model)
+	if c.sessionID != "" {
+		cfg := c.com.Config()
+		agentCfg := cfg.Agents[config.AgentCoder]
+		model := cfg.GetModelByType(agentCfg.Model)
 		if model != nil && model.SupportsImages {
 			commands = append(commands, NewCommandItem(c.com.Styles, "file_picker", "Open File Picker", "ctrl+f", ActionOpenDialog{
-				DialogID: FilePickerID,
+				// TODO: Pass in the file picker dialog id
 			}))
 		}
 	}
 
-	// Add external editor command if $EDITOR is available.
-	//
-	// TODO: Use [tea.EnvMsg] to get environment variable instead of os.Getenv;
-	// because os.Getenv does IO is breaks the TEA paradigm and is generally an
-	// antipattern.
+	// Add external editor command if $EDITOR is available
+	// TODO: Use [tea.EnvMsg] to get environment variable instead of os.Getenv
 	if os.Getenv("EDITOR") != "" {
 		commands = append(commands, NewCommandItem(c.com.Styles, "open_external_editor", "Open External Editor", "ctrl+o", ActionExternalEditor{}))
 	}
 
-	// Add Docker MCP command if available and not already enabled.
-	if !cfg.IsDockerMCPEnabled() && c.dockerMCPAvailable != nil && *c.dockerMCPAvailable {
-		commands = append(commands, NewCommandItem(c.com.Styles, "enable_docker_mcp", "Enable Docker MCP Catalog", "", ActionEnableDockerMCP{}))
-	}
+	themeLabel := fmt.Sprintf("Cycle Theme (%s)", c.com.Styles.ActiveTheme())
 
-	// Add disable Docker MCP command if it's currently enabled
-	if cfg.IsDockerMCPEnabled() {
-		commands = append(commands, NewCommandItem(c.com.Styles, "disable_docker_mcp", "Disable Docker MCP Catalog", "", ActionDisableDockerMCP{}))
-	}
-
-	if c.hasTodos || c.hasQueue {
-		var label string
-		switch {
-		case c.hasTodos && c.hasQueue:
-			label = "Toggle To-Dos/Queue"
-		case c.hasQueue:
-			label = "Toggle Queue"
-		default:
-			label = "Toggle To-Dos"
-		}
-		commands = append(commands, NewCommandItem(c.com.Styles, "toggle_pills", label, "ctrl+t", ActionTogglePills{}))
-	}
-
-	// Add a command for toggling notifications.
-	cfg = c.com.Config()
-	notificationsDisabled := cfg != nil && cfg.Options != nil && cfg.Options.DisableNotifications
-	notificationLabel := "Disable Notifications"
-	if notificationsDisabled {
-		notificationLabel = "Enable Notifications"
-	}
-	commands = append(commands, NewCommandItem(c.com.Styles, "toggle_notifications", notificationLabel, "", ActionToggleNotifications{}))
-
-	commands = append(commands,
+	return append(commands,
 		NewCommandItem(c.com.Styles, "toggle_yolo", "Toggle Yolo Mode", "", ActionToggleYoloMode{}),
+		NewCommandItem(c.com.Styles, "toggle_mcp", "MCP Servers", "", ActionOpenDialog{MCPServersID}),
+		NewCommandItem(c.com.Styles, "config_audit", "Config Audit", "", ActionOpenDialog{ConfigAuditID}),
+		NewCommandItem(c.com.Styles, "cycle_theme", themeLabel, "←/→", ActionCycleTheme{}),
 		NewCommandItem(c.com.Styles, "toggle_help", "Toggle Help", "ctrl+g", ActionToggleHelp{}),
 		NewCommandItem(c.com.Styles, "init", "Initialize Project", "", ActionInitializeProject{}),
-	)
-
-	// Add transparent background toggle.
-	transparentLabel := "Disable Background Color"
-	if cfg != nil && cfg.Options != nil && cfg.Options.TUI.Transparent != nil && *cfg.Options.TUI.Transparent {
-		transparentLabel = "Enable Background Color"
-	}
-	commands = append(commands, NewCommandItem(c.com.Styles, "toggle_transparent", transparentLabel, "", ActionToggleTransparentBackground{}))
-
-	commands = append(commands,
 		NewCommandItem(c.com.Styles, "quit", "Quit", "ctrl+c", tea.QuitMsg{}),
 	)
+}
 
-	return commands
+// RefreshThemeLabel updates the theme command label to reflect the
+// currently active theme without rebuilding the entire item list.
+func (c *Commands) RefreshThemeLabel() {
+	label := fmt.Sprintf("Cycle Theme (%s)", c.com.Styles.ActiveTheme())
+	for _, item := range c.list.FilteredItems() {
+		if ci, ok := item.(*CommandItem); ok && ci.ID() == "cycle_theme" {
+			ci.SetTitle(label)
+			break
+		}
+	}
 }
 
 // SetCustomCommands sets the custom commands and refreshes the view if user commands are currently displayed.

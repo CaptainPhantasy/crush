@@ -44,21 +44,32 @@ type ActionSelectModel struct {
 
 // Messages for commands
 type (
-	ActionNewSession                  struct{}
-	ActionToggleHelp                  struct{}
-	ActionToggleCompactMode           struct{}
-	ActionToggleThinking              struct{}
-	ActionTogglePills                 struct{}
-	ActionExternalEditor              struct{}
-	ActionToggleYoloMode              struct{}
-	ActionToggleNotifications         struct{}
-	ActionToggleTransparentBackground struct{}
-	ActionInitializeProject           struct{}
-	ActionSummarize                   struct {
+	ActionNewSession        struct{}
+	ActionToggleHelp        struct{}
+	ActionToggleCompactMode struct{}
+	ActionToggleThinking    struct{}
+	ActionExternalEditor    struct{}
+	ActionToggleYoloMode    struct{}
+	// ActionCycleTheme cycles to the next UI theme preset.
+	ActionCycleTheme struct{}
+	// ActionCycleThemeReverse cycles to the previous UI theme preset.
+	ActionCycleThemeReverse struct{}
+	// ActionToggleTerminal toggles the embedded terminal panel.
+	ActionToggleTerminal struct {
+		Index int // 0 for toggle current, 1-9 for specific terminal
+	}
+	// ActionInitializeProject is a message to initialize a project.
+	ActionInitializeProject struct{}
+	ActionSummarize         struct {
 		SessionID string
 	}
-	// ActionSelectReasoningEffort is a message indicating a reasoning effort
-	// has been selected.
+	ActionExportSession     struct {
+		SessionID string
+	}
+	ActionRenameSession     struct {
+		SessionID string
+	}
+	// ActionSelectReasoningEffort is a message indicating a reasoning effort has been selected.
 	ActionSelectReasoningEffort struct {
 		Effort string
 	}
@@ -81,10 +92,29 @@ type (
 		Arguments   []commands.Argument
 		Args        map[string]string // Actual argument values
 	}
-	// ActionEnableDockerMCP is a message to enable Docker MCP.
-	ActionEnableDockerMCP struct{}
-	// ActionDisableDockerMCP is a message to disable Docker MCP.
-	ActionDisableDockerMCP struct{}
+	// ActionToggleMCP is a message to toggle an MCP server's enabled state.
+	ActionToggleMCP struct {
+		Name string
+	}
+	// ActionConfigAudit opens the config audit dialog.
+	ActionConfigAudit struct{}
+	// ActionSelectAgent is a message indicating an agent has been selected from the library.
+	ActionSelectAgent struct {
+		AgentName        string
+		AgentDescription string
+		SystemPrompt     string
+	}
+	// ActionSelectSkill is a message indicating a skill has been selected from the library.
+	ActionSelectSkill struct {
+		SkillName        string
+		SkillDescription string
+		SkillContent     string
+		SkillCategory    string
+	}
+	ActionLibrariesLoaded struct {
+		Agents []CommandItem
+		Skills []CommandItem
+	}
 )
 
 // Messages for API key input dialog.
@@ -171,3 +201,18 @@ func (a ActionFilePickerSelected) Cmd() tea.Cmd {
 		}
 	}
 }
+
+// --- Crush-native action types (preserved from upstream) ---
+
+// ActionTogglePills toggles the pills display.
+type ActionTogglePills struct{}
+
+// ActionToggleNotifications toggles notifications.
+type ActionToggleNotifications struct{}
+
+// ActionToggleTransparentBackground toggles transparent background.
+type ActionToggleTransparentBackground struct{}
+
+// Crush-native Docker MCP actions
+type ActionEnableDockerMCP struct{}
+type ActionDisableDockerMCP struct{}

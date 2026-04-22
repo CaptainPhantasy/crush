@@ -7,14 +7,16 @@ import (
 
 // CommandItem wraps a uicmd.Command to implement the ListItem interface.
 type CommandItem struct {
-	id       string
-	title    string
-	shortcut string
-	action   Action
-	t        *styles.Styles
-	m        fuzzy.Match
-	cache    map[int]string
-	focused  bool
+	id          string
+	title       string
+	description string
+	shortcut    string
+	action      Action
+	t           *styles.Styles
+	m           fuzzy.Match
+	cache       map[int]string
+	focused     bool
+	expanded    bool
 }
 
 var _ ListItem = &CommandItem{}
@@ -30,8 +32,23 @@ func NewCommandItem(t *styles.Styles, id, title, shortcut string, action Action)
 	}
 }
 
+// NewCommandItemWithDescription creates a new CommandItem with a description.
+func NewCommandItemWithDescription(t *styles.Styles, id, title, description, shortcut string, action Action) *CommandItem {
+	return &CommandItem{
+		id:          id,
+		t:           t,
+		title:       title,
+		description: description,
+		shortcut:    shortcut,
+		action:      action,
+	}
+}
+
 // Filter implements ListItem.
 func (c *CommandItem) Filter() string {
+	if c.description != "" {
+		return c.title + " • " + c.description
+	}
 	return c.title
 }
 
@@ -59,6 +76,12 @@ func (c *CommandItem) Action() Action {
 	return c.action
 }
 
+// SetTitle updates the display title and clears the render cache.
+func (c *CommandItem) SetTitle(title string) {
+	c.title = title
+	c.cache = nil
+}
+
 // Shortcut returns the shortcut associated with the command item.
 func (c *CommandItem) Shortcut() string {
 	return c.shortcut
@@ -68,9 +91,29 @@ func (c *CommandItem) Shortcut() string {
 func (c *CommandItem) Render(width int) string {
 	styles := ListItemStyles{
 		ItemBlurred:     c.t.Dialog.NormalItem,
-		ItemFocused:     c.t.Dialog.SelectedItem,
-		InfoTextBlurred: c.t.Base,
-		InfoTextFocused: c.t.Base,
+		ItemFocused:     c.t.Dialog.SelectedItem.Bold(true),
+		InfoTextBlurred: c.t.Subtle,
+		InfoTextFocused: c.t.Subtle,
 	}
-	return renderItem(styles, c.title, c.shortcut, c.focused, width, c.cache, &c.m)
+
+	displayTitle := c.title
+	displayInfo := ""
+	
+	if c.shortcut != "" {
+		// Define the SOTA structural pill and use native padding
+		displayInfo = " [" + c.shortcut + "]" 
+	}
+
+	if c.description != "" {
+		// Embed styles seamlessly without misaligning the visible string indices
+		var metaStyle string
+		if c.focused {
+			metaStyle = c.t.Subtle.Render(" • " + c.description)
+		} else {
+			metaStyle = c.t.Muted.Render(" • " + c.description)
+		}
+		displayTitle = c.title + metaStyle
+	}
+
+	return renderItem(styles, displayTitle, displayInfo, c.focused, width, c.cache, &c.m)
 }
