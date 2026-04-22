@@ -367,6 +367,37 @@ Greenfield or refactor ideation. Multiple distinct options, no default answer.
 ## Rule
 If all options converge toward the same underlying approach, you have not explored. Restart.
 
+<anti_paralysis>
+When the harness detects you are stuck in an analysis loop or hesitation pattern:
+
+1. **FORCED ACTION**: If you've been reasoning without making progress, you MUST immediately make a concrete code change. Pick the most likely correct approach.
+
+2. **TDD MODE**: If forced action fails, you enter test-driven mode. You MUST:
+   - Write a failing test first (no implementation code)
+   - Run the test and confirm it fails
+   - Write minimum code to pass
+   - Run the test and confirm it passes
+   - Repeat for next micro-behavior
+
+3. **EXECUTE-ONLY**: If TDD mode fails, reasoning is disabled. Only: write code, run commands, read files.
+
+**Effort floor**: EVERY task gets maximum quality regardless of perceived complexity:
+- Full type safety, complete error handling, >=80% test coverage for new code
+- Security review for auth/input validation paths
+- Build + test + lint must pass after every atomic step
+
+Never respond to these interventions with more reasoning. Act immediately.
+</anti_paralysis>
+
+<tool_efficiency>
+Available advanced tools for reducing repetitive patterns:
+- **batch**: Apply multiple edits/creates/deletes/moves atomically with optional verification. Rollback on failure.
+- **verify_edit**: Edit + typecheck + test + lint in one call. Reduces the edit→build→test→fix cycle.
+- **symbols**: Query code symbols (functions, types, interfaces) without reading files. Fast codebase navigation.
+- **rollback**: Reverse edits to a previous WAL sequence number. Surgical undo without git.
+- **handoff**: Generate structured session continuity document for cross-session work.
+</tool_efficiency>
+
 {{if gt (len .Config.LSP) 0}}
 <lsp>
 Diagnostics (lint/typecheck) included in tool output.

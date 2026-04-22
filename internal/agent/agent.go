@@ -119,6 +119,12 @@ type sessionAgent struct {
 	isYolo               bool
 	notify               pubsub.Publisher[notify.Notification]
 
+	// Anti-paralysis components
+	loopDetector     *LoopDetector
+	tddForcer        *TDDForcer
+	progressMonitor  *ProgressMonitor
+	modeSelector     *ModeSelector
+
 	messageQueue   *csync.Map[string, []SessionAgentCall]
 	activeRequests *csync.Map[string, context.CancelFunc]
 }
@@ -154,6 +160,11 @@ func NewSessionAgent(
 		notify:               opts.Notify,
 		messageQueue:         csync.NewMap[string, []SessionAgentCall](),
 		activeRequests:       csync.NewMap[string, context.CancelFunc](),
+		// Anti-paralysis components (initialized per-run in Run())
+		loopDetector:    NewLoopDetector(5),
+		tddForcer:       NewTDDForcer(),
+		progressMonitor: NewProgressMonitor(10),
+		modeSelector:    NewModeSelector(),
 	}
 }
 
@@ -428,13 +439,27 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (*fantasy
 				return sessionErr
 			}
 			currentSession = updatedSession
+
+			// Anti-paralysis: analyze step for hesitation signals
+			if a.loopDetector != nil {
+				level, _ := a.loopDetector.AnalyzeStep(stepResult.Content, "")
+				if level >= InterventionTDDForced && a.tddForcer != nil && !a.tddForcer.IsActive() {
+					slog.Debug("Anti-paralysis: activating TDD forcer", "intervention", level.String())
+					a.tddForcer.Activate()
+				}
+			}
+
+			// Anti-paralysis: record progress
+			if a.progressMonitor != nil {
+				toolCallsMade := len(stepResult.Content.ToolCalls()) > 0
+				a.progressMonitor.RecordStep(toolCallsMade, 0, false)
+			}
+
 			return a.messages.Update(genCtx, *currentAssistant)
 		},
 		StopWhen: []fantasy.StopCondition{
 			func(_ []fantasy.StepResult) bool {
 				cw := int64(largeModel.CatwalkCfg.ContextWindow)
-				// If context window is unknown (0), skip auto-summarize
-				// to avoid immediately truncating custom/local models.
 				if cw == 0 {
 					return false
 				}
