@@ -5,8 +5,8 @@ type ProgressHealth int
 
 const (
 	ProgressHealthy ProgressHealth = iota // Agent is making forward progress
-	ProgressWarning                        // No files modified recently
-	ProgressStale                          // Agent is stuck — no action taken
+	ProgressWarning                       // No files modified recently
+	ProgressStale                         // Agent is stuck — no action taken
 )
 
 // String returns a human-readable label for the progress health.
@@ -25,9 +25,9 @@ func (h ProgressHealth) String() string {
 
 // HeartbeatResult contains the outcome of a progress heartbeat check.
 type HeartbeatResult struct {
-	Health        ProgressHealth
-	Message       string
-	FilesModified int
+	Health               ProgressHealth
+	Message              string
+	FilesModified        int
 	StepsSinceLastAction int
 }
 

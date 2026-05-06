@@ -13,7 +13,7 @@ package main
 import (
 	"log/slog"
 	"net/http"
-	_ "net/http/pprof"
+	"net/http/pprof"
 	"os"
 
 	"github.com/charmbracelet/crush/internal/cmd"
@@ -21,10 +21,26 @@ import (
 )
 
 func main() {
+	// FLOYD_PROFILE enables Go runtime profiling via pprof.
+	// Set to any non-empty value (e.g. "1", "true", "yes") to start.
+	// The server binds to localhost:6060 and exposes standard pprof
+	// endpoints: /debug/pprof/{heap,goroutine,profile,trace,...}.
+	//
+	// SECURITY: Only enable in development. The pprof endpoint exposes
+	// memory layout, goroutine stacks, and CPU profiles that could leak
+	// sensitive data. Never set FLOYD_PROFILE in production.
 	if os.Getenv("FLOYD_PROFILE") != "" {
 		go func() {
+			// Register pprof handlers explicitly (avoid blank import which
+			// triggers macOS malloc stack logging diagnostics in the TUI).
+			mux := http.NewServeMux()
+			mux.HandleFunc("/debug/pprof/", pprof.Index)
+			mux.HandleFunc("/debug/pprof/cmdline", pprof.Cmdline)
+			mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
+			mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
+			mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
 			slog.Info("Serving pprof at localhost:6060")
-			if httpErr := http.ListenAndServe("localhost:6060", nil); httpErr != nil {
+			if httpErr := http.ListenAndServe("localhost:6060", mux); httpErr != nil {
 				slog.Error("Failed to pprof listen", "error", httpErr)
 			}
 		}()

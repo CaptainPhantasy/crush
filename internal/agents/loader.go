@@ -15,17 +15,17 @@ import (
 // Category constants for agent classification.
 const (
 	CategoryCoding         = "coding"
-	CategoryArchitecture    = "architecture"
+	CategoryArchitecture   = "architecture"
 	CategoryDebugging      = "debugging"
 	CategoryOrchestration  = "orchestration"
-	CategoryQuality         = "quality"
-	CategorySecurity        = "security"
-	CategoryMonitoring      = "monitoring"
-	CategoryTesting         = "testing"
-	CategoryDocumentation   = "documentation"
-	CategoryInfrastructure   = "infrastructure"
+	CategoryQuality        = "quality"
+	CategorySecurity       = "security"
+	CategoryMonitoring     = "monitoring"
+	CategoryTesting        = "testing"
+	CategoryDocumentation  = "documentation"
+	CategoryInfrastructure = "infrastructure"
 	CategoryData           = "data"
-	CategoryPerformance     = "performance"
+	CategoryPerformance    = "performance"
 	CategoryDX             = "dx"
 )
 

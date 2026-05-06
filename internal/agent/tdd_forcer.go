@@ -4,12 +4,12 @@ package agent
 type TDDState int
 
 const (
-	TDDInactive TDDState = iota
-	TDDWriteTest  // Must write a failing test
-	TDDRunTest    // Must run the test and confirm it fails
-	TDDImplement  // Must write minimum code to pass
-	TDDVerify     // Must run test and confirm it passes
-	TDDExtend     // Task not complete — write next failing test
+	TDDInactive  TDDState = iota
+	TDDWriteTest          // Must write a failing test
+	TDDRunTest            // Must run the test and confirm it fails
+	TDDImplement          // Must write minimum code to pass
+	TDDVerify             // Must run test and confirm it passes
+	TDDExtend             // Task not complete — write next failing test
 )
 
 // String returns a human-readable label for the TDD state.
@@ -46,9 +46,9 @@ var tddStateMessages = map[TDDState]string{
 // transition the protocol forward.
 var toolStateTransitions = map[TDDState]map[string]TDDState{
 	TDDWriteTest: {
-		"write":    TDDRunTest,   // Created test file → move to run
-		"edit":     TDDRunTest,   // Modified test file → move to run
-		"multiedit": TDDRunTest,  // Modified test file → move to run
+		"write":     TDDRunTest, // Created test file → move to run
+		"edit":      TDDRunTest, // Modified test file → move to run
+		"multiedit": TDDRunTest, // Modified test file → move to run
 	},
 	TDDRunTest: {
 		"bash": TDDImplement, // Ran command (presumably test) → move to implement

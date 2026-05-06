@@ -8,8 +8,8 @@ import (
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
-	"charm.land/lipgloss/v2"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -35,12 +35,12 @@ type ConfigAudit struct {
 
 // ConfigAuditResult contains the results of a config audit.
 type ConfigAuditResult struct {
-	GlobalConfigPath   string
-	ProjectConfigPath  string
-	EffectiveConfig    string
-	Warnings           []ConfigWarning
-	DuplicateServers   []DuplicateServer
-	OrphanedFiles      []string
+	GlobalConfigPath  string
+	ProjectConfigPath string
+	EffectiveConfig   string
+	Warnings          []ConfigWarning
+	DuplicateServers  []DuplicateServer
+	OrphanedFiles     []string
 }
 
 // ConfigWarning represents a configuration issue.

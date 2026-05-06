@@ -24,11 +24,11 @@ const (
 
 // hesitationsWeight maps each signal to its accumulation weight.
 var hesitationsWeight = map[HesitationSignal]int{
-	SignalThoughtWithoutAction: 1,
-	SignalSelfContradiction:    2,
-	SignalReReadingSameFile:    1,
+	SignalThoughtWithoutAction:  1,
+	SignalSelfContradiction:     2,
+	SignalReReadingSameFile:     1,
 	SignalProposingWithoutDoing: 2,
-	SignalSecondGuessing:       3,
+	SignalSecondGuessing:        3,
 }
 
 // InterventionLevel represents the severity of anti-paralysis intervention.
@@ -36,9 +36,9 @@ type InterventionLevel int
 
 const (
 	InterventionNone         InterventionLevel = iota // No intervention needed
-	InterventionForcedAction                           // Model must make a concrete code change
-	InterventionTDDForced                              // Switch to test-driven mode
-	InterventionExecuteOnly                            // Reasoning disabled, tool-only output
+	InterventionForcedAction                          // Model must make a concrete code change
+	InterventionTDDForced                             // Switch to test-driven mode
+	InterventionExecuteOnly                           // Reasoning disabled, tool-only output
 )
 
 // String returns a human-readable label for the intervention level.
@@ -104,9 +104,9 @@ type weightedTurn struct {
 // exact-repetition detection. It accumulates weighted signals over a sliding
 // window and returns intervention levels when thresholds are breached.
 type LoopDetector struct {
-	windowSize   int
-	window       []weightedTurn
-	recentReads  []string // last N file paths read, for re-read detection
+	windowSize      int
+	window          []weightedTurn
+	recentReads     []string // last N file paths read, for re-read detection
 	maxReadsHistory int
 }
 

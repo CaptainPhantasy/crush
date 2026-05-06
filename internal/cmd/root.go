@@ -28,6 +28,7 @@ import (
 	"github.com/charmbracelet/crush/internal/db"
 	"github.com/charmbracelet/crush/internal/event"
 	crushlog "github.com/charmbracelet/crush/internal/log"
+	"github.com/charmbracelet/crush/internal/profile"
 	"github.com/charmbracelet/crush/internal/projects"
 	"github.com/charmbracelet/crush/internal/proto"
 	"github.com/charmbracelet/crush/internal/server"
@@ -54,7 +55,9 @@ func init() {
 	rootCmd.Flags().BoolP("yolo", "y", false, "Automatically accept all permissions (dangerous mode)")
 	rootCmd.Flags().StringP("session", "s", "", "Continue a previous session by ID")
 	rootCmd.Flags().BoolP("continue", "C", false, "Continue the most recent session")
+	rootCmd.PersistentFlags().String("profile", "", "Load a named profile from ~/.floyd/profiles/")
 	rootCmd.MarkFlagsMutuallyExclusive("session", "continue")
+	rootCmd.MarkFlagsMutuallyExclusive("profile", "data-dir")
 
 	rootCmd.AddCommand(
 		runCmd,
@@ -66,6 +69,8 @@ func init() {
 		loginCmd,
 		statsCmd,
 		sessionCmd,
+		profileCmd,
+		desktopCmd,
 	)
 }
 
@@ -75,28 +80,28 @@ var rootCmd = &cobra.Command{
 	Long:  "A glamorous, terminal-first AI assistant for software development and adjacent tasks",
 	Example: `
 # Run in interactive mode
-crush
+floyd
 
 # Run non-interactively
 floyd run "Guess my 5 favorite Pokémon"
 
-# Run a non-interactively with pipes and redirection
+# Run non-interactively with pipes and redirection
 cat README.md | floyd run "make this more glamorous" > GLAMOROUS_README.md
 
 # Run with debug logging in a specific directory
-crush --debug --cwd /path/to/project
+floyd --debug --cwd /path/to/project
 
 # Run in yolo mode (auto-accept all permissions; use with care)
-crush --yolo
+floyd --yolo
 
 # Run with custom data directory
-crush --data-dir /path/to/custom/.crush
+floyd --data-dir /path/to/custom/.crush
 
 # Continue a previous session
-crush --session {session-id}
+floyd --session {session-id}
 
 # Continue the most recent session
-crush --continue
+floyd --continue
   `,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		sessionID, _ := cmd.Flags().GetString("session")
@@ -244,6 +249,17 @@ func setupLocalWorkspace(cmd *cobra.Command) (workspace.Workspace, func(), error
 	debug, _ := cmd.Flags().GetBool("debug")
 	yolo, _ := cmd.Flags().GetBool("yolo")
 	dataDir, _ := cmd.Flags().GetString("data-dir")
+	profileName, _ := cmd.Flags().GetString("profile")
+
+	// If --profile is set, load profile and use its data_dir
+	if profileName != "" {
+		p, err := profile.LoadByName(profileName)
+		if err != nil {
+			return nil, nil, fmt.Errorf("failed to load profile %q: %w", profileName, err)
+		}
+		dataDir = p.ResolvedDataDir()
+	}
+
 	ctx := cmd.Context()
 
 	cwd, err := ResolveCwd(cmd)

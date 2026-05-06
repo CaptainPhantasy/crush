@@ -120,10 +120,10 @@ type sessionAgent struct {
 	notify               pubsub.Publisher[notify.Notification]
 
 	// Anti-paralysis components
-	loopDetector     *LoopDetector
-	tddForcer        *TDDForcer
-	progressMonitor  *ProgressMonitor
-	modeSelector     *ModeSelector
+	loopDetector    *LoopDetector
+	tddForcer       *TDDForcer
+	progressMonitor *ProgressMonitor
+	modeSelector    *ModeSelector
 
 	messageQueue   *csync.Map[string, []SessionAgentCall]
 	activeRequests *csync.Map[string, context.CancelFunc]
@@ -299,6 +299,8 @@ func (a *sessionAgent) Run(ctx context.Context, call SessionAgentCall) (*fantasy
 			}
 
 			prepared.Messages = a.workaroundProviderMediaLimitations(prepared.Messages, largeModel)
+
+			CondenseToolOutputs(prepared.Messages, int(largeModel.CatwalkCfg.ContextWindow))
 
 			lastSystemRoleInx := 0
 			systemMessageUpdated := false

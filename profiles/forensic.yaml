@@ -1,0 +1,9 @@
+name: forensic
+description: "An AI assistant for software development and similar tasks with direct access to the terminal"
+data_dir: "~/.floyd-forensic"
+replaces_binary: "floyd-forensic"
+replaces_size_bytes: 83832656
+replaces_build_date: "2026-04-20"
+permission_mode: "strict"
+model_shortcuts:
+  glm: "5,47,47f,47x,46,46v,46vf,46vx,45,45v,45a,45ax,45f,4p,432"

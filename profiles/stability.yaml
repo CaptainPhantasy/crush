@@ -1,0 +1,7 @@
+name: stability
+description: "An AI assistant for software development and similar tasks with direct access to the terminal"
+data_dir: "~/.floyd-stability"
+replaces_binary: "floyd-stability"
+replaces_size_bytes: 82741936
+replaces_build_date: "2026-04-20"
+permission_mode: "strict"

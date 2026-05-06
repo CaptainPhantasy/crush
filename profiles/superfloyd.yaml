@@ -1,0 +1,7 @@
+name: superfloyd
+description: "An AI assistant for software development and similar tasks with direct access to the terminal"
+data_dir: "~/.floyd-superfloyd"
+replaces_binary: "superfloyd-real"
+replaces_size_bytes: 82553776
+replaces_build_date: "2026-04-20"
+permission_mode: "confirm"

@@ -50,9 +50,9 @@ description: A minimal agent
 			wantPrompt: "# Simple Agent",
 		},
 		{
-			name:     "missing frontmatter",
-			content:  "# No Frontmatter\nJust content",
-			wantErr:  true,
+			name:    "missing frontmatter",
+			content: "# No Frontmatter\nJust content",
+			wantErr: true,
 		},
 		{
 			name: "unclosed frontmatter",

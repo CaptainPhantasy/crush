@@ -1,0 +1,7 @@
+name: test
+description: "Test/development profile for Floyd-Fork development"
+data_dir: "~/.floyd-test"
+replaces_binary: "fork-real"
+replaces_size_bytes: 74955666
+replaces_build_date: "2026-04-22"
+permission_mode: "auto"

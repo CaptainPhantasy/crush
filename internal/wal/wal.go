@@ -47,8 +47,8 @@ func NewWAL(dataDir, sessionID string) (*WAL, error) {
 
 	path := filepath.Join(walDir, sessionID+".jsonl")
 
-	// Open for append, create if not exists
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	// Open for read+write, create if not exists
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0o644)
 	if err != nil {
 		return nil, fmt.Errorf("opening WAL file: %w", err)
 	}
@@ -80,7 +80,11 @@ func NewWAL(dataDir, sessionID string) (*WAL, error) {
 func (w *WAL) Append(op Entry) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	return w.appendLocked(op)
+}
 
+// appendLocked adds an entry without acquiring the lock (caller must hold it).
+func (w *WAL) appendLocked(op Entry) (int, error) {
 	w.seq++
 	op.Seq = w.seq
 	if op.Timestamp.IsZero() {
@@ -135,7 +139,7 @@ func (w *WAL) CommitTx(txID string) error {
 		return fmt.Errorf("transaction ID mismatch: expected %s, got %s", w.txID, txID)
 	}
 
-	_, err := w.Append(Entry{
+	_, err := w.appendLocked(Entry{
 		Operation: "commit",
 		TxID:      w.txID,
 	})
@@ -160,13 +164,13 @@ func (w *WAL) RollbackTx(txID string) ([]Entry, error) {
 	}
 
 	// Read entries in this transaction
-	entries, err := w.EntriesSince(w.txStart)
+	entries, err := w.entriesSinceLocked(w.txStart)
 	if err != nil {
 		return nil, fmt.Errorf("reading transaction entries: %w", err)
 	}
 
 	// Mark as rolled back
-	_, err = w.Append(Entry{
+	_, err = w.appendLocked(Entry{
 		Operation: "rollback",
 		TxID:      w.txID,
 	})
@@ -180,6 +184,10 @@ func (w *WAL) RollbackTx(txID string) ([]Entry, error) {
 func (w *WAL) EntriesSince(fromSeq int) ([]Entry, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	return w.entriesSinceLocked(fromSeq)
+}
+
+func (w *WAL) entriesSinceLocked(fromSeq int) ([]Entry, error) {
 
 	// Re-read the file from the beginning
 	path := w.file.Name()

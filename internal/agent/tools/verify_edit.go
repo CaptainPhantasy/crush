@@ -21,10 +21,10 @@ import (
 
 // VerifyEditParams holds parameters for the verify-edit tool.
 type VerifyEditParams struct {
-	FilePath  string       `json:"file_path" description:"The absolute path to the file to modify"`
-	OldString string       `json:"old_string" description:"The text to replace"`
-	NewString string       `json:"new_string" description:"The text to replace it with"`
-	Check     CheckConfig  `json:"check" description:"Verification configuration"`
+	FilePath  string      `json:"file_path" description:"The absolute path to the file to modify"`
+	OldString string      `json:"old_string" description:"The text to replace"`
+	NewString string      `json:"new_string" description:"The text to replace it with"`
+	Check     CheckConfig `json:"check" description:"Verification configuration"`
 }
 
 // CheckConfig specifies which verification steps to run after the edit.
@@ -37,15 +37,15 @@ type CheckConfig struct {
 
 // VerifyEditResult holds the full verification result.
 type VerifyEditResult struct {
-	EditApplied    bool   `json:"edit_applied"`
-	TypecheckPass  *bool  `json:"typecheck_pass,omitempty"`
-	TestPass       *bool  `json:"test_pass,omitempty"`
-	LintPass       *bool  `json:"lint_pass,omitempty"`
-	BuildPass      *bool  `json:"build_pass,omitempty"`
-	Additions      int    `json:"additions"`
-	Removals       int    `json:"removals"`
-	ErrorOutput    string `json:"error_output,omitempty"`
-	DiffOutput     string `json:"diff,omitempty"`
+	EditApplied   bool   `json:"edit_applied"`
+	TypecheckPass *bool  `json:"typecheck_pass,omitempty"`
+	TestPass      *bool  `json:"test_pass,omitempty"`
+	LintPass      *bool  `json:"lint_pass,omitempty"`
+	BuildPass     *bool  `json:"build_pass,omitempty"`
+	Additions     int    `json:"additions"`
+	Removals      int    `json:"removals"`
+	ErrorOutput   string `json:"error_output,omitempty"`
+	DiffOutput    string `json:"diff,omitempty"`
 }
 
 const VerifyEditToolName = "verify_edit"

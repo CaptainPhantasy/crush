@@ -461,6 +461,7 @@ const maxRecentModelsPerType = 5
 func allToolNames() []string {
 	return []string{
 		"agent",
+		"apply_patch",
 		"bash",
 		"batch",
 		"crush_info",
@@ -470,6 +471,7 @@ func allToolNames() []string {
 		"handoff",
 		"job_output",
 		"job_kill",
+		"jq",
 		"multiedit",
 		"lsp_diagnostics",
 		"lsp_references",
@@ -480,12 +482,16 @@ func allToolNames() []string {
 		"grep",
 		"ls",
 		"rollback",
+		"rule_file",
 		"sourcegraph",
 		"symbols",
+		"think",
 		"todos",
 		"verify_edit",
 		"view",
+		"worktree",
 		"write",
+		"yq",
 		"list_mcp_resources",
 		"read_mcp_resource",
 	}

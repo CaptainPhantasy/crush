@@ -98,10 +98,10 @@ func (c *CommandItem) Render(width int) string {
 
 	displayTitle := c.title
 	displayInfo := ""
-	
+
 	if c.shortcut != "" {
 		// Define the SOTA structural pill and use native padding
-		displayInfo = " [" + c.shortcut + "]" 
+		displayInfo = " [" + c.shortcut + "]"
 	}
 
 	if c.description != "" {

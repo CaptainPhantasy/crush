@@ -1,0 +1,36 @@
+{
+  "name": "floyd-desktop",
+  "version": "1.0.0",
+  "description": "Floyd Desktop - Unified Harness Shell",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "start:10x": "FLOYD_PROFILE=10x electron .",
+    "start:creative": "FLOYD_PROFILE=creative electron .",
+    "start:forensic": "FLOYD_PROFILE=forensic electron .",
+    "start:stability": "FLOYD_PROFILE=stability electron .",
+    "start:superfloyd": "FLOYD_PROFILE=superfloyd electron .",
+    "start:surgical": "FLOYD_PROFILE=surgical electron .",
+    "start:test": "FLOYD_PROFILE=test electron .",
+    "pack": "electron-builder --dir",
+    "dist": "electron-builder"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "com.legacyai.floyd-desktop",
+    "productName": "Floyd Desktop",
+    "mac": {
+      "category": "public.app-category.developer-tools"
+    },
+    "extraResources": [
+      {
+        "from": "../floyd",
+        "to": "bin/floyd"
+      }
+    ]
+  }
+}

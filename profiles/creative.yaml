@@ -1,0 +1,7 @@
+name: creative
+description: "A glamorous, terminal-first AI assistant for software development and adjacent tasks"
+data_dir: "~/.floyd-creative"
+replaces_binary: "floyd-creative"
+replaces_size_bytes: 101729888
+replaces_build_date: "2026-04-20"
+permission_mode: "confirm"

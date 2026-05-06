@@ -63,10 +63,10 @@ type (
 	ActionSummarize         struct {
 		SessionID string
 	}
-	ActionExportSession     struct {
+	ActionExportSession struct {
 		SessionID string
 	}
-	ActionRenameSession     struct {
+	ActionRenameSession struct {
 		SessionID string
 	}
 	// ActionSelectReasoningEffort is a message indicating a reasoning effort has been selected.

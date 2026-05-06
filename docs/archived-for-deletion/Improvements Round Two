@@ -1,0 +1,1124 @@
+# Improvements Round Two
+
+Detailed implementation plans for the next ten improvements to the Floyd-Fork agent.
+
+---
+
+## 1. Fix Golden File Tests
+
+**Problem:** `TestCoderAgent` compares rendered system prompts against VCR cassettes in `internal/agent/testdata/TestCoderAgent/`. Every change to `coder.md.tpl` or tool descriptions breaks these tests, and there is no documented mechanism to regenerate them.
+
+**Files to modify:**
+- `internal/agent/common_test.go` — add cassette update flag
+- `internal/agent/agent_test.go` — wire flag into test runner
+- `internal/agent/testdata/TestCoderAgent/` — regenerate all cassettes
+- `CONTRIBUTING.md` (or new `docs/testing.md`) — document the update process
+
+**Implementation:**
+
+### Step 1: Add environment-variable-driven cassette update
+
+In `internal/agent/common_test.go`, the `vcr.Recorder` is already constructed. Add a check at the top of the file:
+
+```go
+var updateCassettes = os.Getenv("FLOYD_UPDATE_CASSETTES") == "1"
+```
+
+Where the recorder is created (in the test helper that returns `*vcr.Recorder`), pass the update flag through:
+
+```go
+func newRecorder(t *testing.T, cassetteName string) *vcr.Recorder {
+    mode := vcr.ModeReplay
+    if updateCassettes {
+        mode = vcr.ModeRecord
+    }
+    r, err := vcr.New(cassetteName, vcr.WithMode(mode))
+    // ... existing error handling
+    return r
+}
+```
+
+### Step 2: Add a Makefile target
+
+Create `Makefile` at repo root:
+
+```makefile
+.PHONY: update-cassettes test build
+
+update-cassettes:
+	FLOYD_UPDATE_CASSETTES=1 go test ./internal/agent/... -run TestCoderAgent -v
+
+test:
+	go test ./...
+
+build:
+	CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o bin/fork .
+```
+
+### Step 3: Regenerate
+
+Run `FLOYD_UPDATE_CASSETTES=1 go test ./internal/agent/... -run TestCoderAgent`. This requires valid API keys in env. The cassettes will be rewritten with the current system prompt content.
+
+### Step 4: Lock it down
+
+Add a CI check that runs `go test ./internal/agent/... -run TestCoderAgent` without the update flag. If it fails, the PR needs to include regenerated cassettes.
+
+**Verification:** `go test ./internal/agent/...` passes clean.
+
+---
+
+## 2. Retry Circuit Breaker
+
+**Problem:** When a tool fails, the agent retries with slightly different parameters but no hard cap. It can loop 5-10 times on an `edit` that will never match because the file changed underneath it.
+
+**Files to modify:**
+- `internal/agent/agent.go` — add retry counter to the agent loop
+- `internal/agent/tools/edit.md` — document the circuit breaker behavior
+- `internal/agent/tools/edit.go` — no code change needed (the breaker is in the loop, not the tool)
+
+**Implementation:**
+
+### Step 1: Define the counter struct
+
+In `internal/agent/agent.go`, add a per-tool retry tracker:
+
+```go
+type toolRetry struct {
+    name    string
+    count   int
+    max     int
+    lastErr string
+}
+
+type agent struct {
+    // ... existing fields
+    toolRetries map[string]*toolRetry
+}
+```
+
+### Step 2: Reset on success, increment on failure
+
+In the main agent loop where tool results are processed (after `ExecuteTool` returns), wrap the logic:
+
+```go
+const maxToolRetries = 3
+
+// On tool success:
+delete(a.toolRetries, toolName)
+
+// On tool failure:
+tr, exists := a.toolRetries[toolName]
+if !exists {
+    tr = &toolRetry{name: toolName, max: maxToolRetries}
+    a.toolRetries[toolName] = tr
+}
+tr.count++
+tr.lastErr = result.Error
+
+if tr.count >= tr.max {
+    // Inject a system message forcing the agent to pivot
+    pivotMsg := fmt.Sprintf(
+        "Tool %q has failed %d times with: %s. Stop retrying. Use `view` to re-read the file, then reassess before trying again.",
+        toolName, tr.count, tr.lastErr,
+    )
+    // Append to conversation as a system-turn or assistant-turn with instructions
+    a.messages = append(a.messages, Message{Role: "system", Content: pivotMsg})
+    delete(a.toolRetries, toolName) // Reset so it can try again after re-reading
+}
+```
+
+### Step 3: Wire into the message stream
+
+The agent's `Run` or `Step` method processes LLM responses in a loop. After each tool call returns an error, the retry counter fires before the next LLM turn. The pivot message forces the model to read fresh context before retrying.
+
+### Step 4: Document in tool descriptions
+
+In `internal/agent/tools/edit.md`, add to the `<errors>` section:
+
+```markdown
+- `edit failed 3 times` → Circuit breaker triggered → The agent will stop retrying and re-read the file. Wait for the fresh read before attempting another edit.
+```
+
+**Verification:** Unit test that simulates 3 consecutive edit failures and asserts the pivot message is injected.
+
+---
+
+## 3. Token Budget Awareness
+
+**Problem:** The agent has no visibility into how many tokens it has consumed or how many remain. It discovers context exhaustion only when the API returns an error.
+
+**Files to modify:**
+- `internal/agent/agent.go` — parse usage metadata from LLM responses
+- `internal/agent/templates/coder.md.tpl` — add token budget section to system prompt
+- `internal/agent/agent.go` — inject budget signal into conversation when running low
+
+**Implementation:**
+
+### Step 1: Parse usage from LLM responses
+
+Most LLM APIs return `usage.prompt_tokens`, `usage.completion_tokens`, `usage.total_tokens` in each response. In the agent loop where responses are parsed:
+
+```go
+type tokenBudget struct {
+    used     int
+    limit    int  // from model config (e.g., 200000 for Claude 3.5)
+    remaining int
+}
+
+func (a *agent) updateTokenBudget(usage *Usage) {
+    if usage == nil {
+        return
+    }
+    a.budget.used = usage.PromptTokens + usage.CompletionTokens
+    a.budget.remaining = a.budget.limit - a.budget.used
+}
+```
+
+### Step 2: Expose budget in a system-level metadata block
+
+After each LLM turn, inject a lightweight signal into the conversation (as part of the tool result metadata, not as a separate message to avoid wasting tokens):
+
+```json
+{"token_budget": {"used": 85000, "remaining": 115000, "percent_used": 42}}
+```
+
+This goes into the tool result's metadata field — the model sees it in the response stream but it doesn't add a separate turn.
+
+### Step 3: Threshold-based behavioral shift
+
+In `coder.md.tpl`, add:
+
+```markdown
+<token_budget>
+When token_budget.percent_used exceeds 70%:
+- Stop re-reading files you've already read in this session
+- Use shorter, more targeted edits instead of rewriting large blocks
+- Skip exploratory grep/glob — rely on what you already know
+- Summarize your findings concisely rather than quoting large code blocks
+
+When token_budget.percent_used exceeds 90%:
+- Summarize your current progress into a single status message
+- List remaining steps as a plain-text checklist the user can continue in a new session
+- Do not start new multi-step operations
+</token_budget>
+```
+
+### Step 4: Get model context window size
+
+Add a field to the model config in `internal/config/config.go`:
+
+```go
+type ModelConfig struct {
+    // ... existing fields
+    ContextWindow int `json:"context_window"` // max tokens, e.g., 200000
+}
+```
+
+Populate from provider defaults. If not specified, fall back to 128000.
+
+**Verification:** Test that the budget is updated after each LLM call and that the percent_used is accurate. Test that the system prompt includes the budget instructions.
+
+---
+
+## 4. Bash Truncation with Line Numbers
+
+**Problem:** The `Truncated: true` signal tells the agent something was cut off, but not where. The agent can't efficiently resume reading.
+
+**Files to modify:**
+- `internal/agent/tools/bash.go` — enhance `BashResponseMetadata` and truncation logic
+- `internal/agent/tools/bash.md` — document the new fields
+- `internal/agent/tools/bash.tpl` — update the truncation notice template
+
+**Implementation:**
+
+### Step 1: Extend the metadata struct
+
+In `internal/agent/tools/bash.go`:
+
+```go
+type BashResponseMetadata struct {
+    Truncated    bool   `json:"truncated"`
+    TotalLines   int    `json:"total_lines"`
+    ShownLines   int    `json:"shown_lines"`    // NEW: lines actually shown
+    TruncatedAt  int    `json:"truncated_at"`   // NEW: line number where truncation occurred
+    SkippedLines int    `json:"skipped_lines"`  // NEW: lines cut off
+    Command      string `json:"command"`
+}
+```
+
+### Step 2: Capture line numbers during truncation
+
+In the `formatOutput` function (or wherever output is truncated at 8000 chars):
+
+```go
+func formatOutput(output string, maxChars int) (string, *BashResponseMetadata) {
+    lines := strings.Split(output, "\n")
+    totalLines := len(lines)
+    
+    // If output fits, return as-is
+    if len(output) <= maxChars {
+        return output, &BashResponseMetadata{
+            TotalLines: totalLines,
+            ShownLines: totalLines,
+        }
+    }
+    
+    // Truncate and count what fits
+    truncated := output[:maxChars]
+    shownLines := strings.Count(truncated, "\n") + 1
+    
+    return truncated + "\n... [truncated]", &BashResponseMetadata{
+        Truncated:    true,
+        TotalLines:   totalLines,
+        ShownLines:   shownLines,
+        TruncatedAt:  shownLines,
+        SkippedLines: totalLines - shownLines,
+    }
+}
+```
+
+### Step 3: Update bash.tpl
+
+Change the truncation notice appended to output:
+
+```
+{{if .Truncated}}
+⚠ Output truncated at line {{.TruncatedAt}} of {{.TotalLines}} ({{.SkippedLines}} lines not shown). Use `view <file> offset={{.TruncatedAt}}` to continue reading.
+{{end}}
+```
+
+### Step 4: Update bash.md
+
+Add to the `<errors>` section:
+
+```markdown
+- `Output truncated at line N of M` → Command produced too much output → Use `view` with `offset=N` to read the remainder. Use `bash: command | tail -50` for end-of-output.
+```
+
+**Verification:** Run a command that produces >8000 chars of output (e.g., `seq 1 10000`). Assert `TruncatedAt` and `SkippedLines` are correct and non-zero.
+
+---
+
+## 5. Skill Context Re-Injection on Context Rotation
+
+**Problem:** Skills inject rules into the conversation context. When the context window fills and gets compressed (summarization or eviction), skill rules silently disappear. The agent stops following skill instructions without knowing it.
+
+**Files to modify:**
+- `internal/agent/agent.go` — track which skills are active and detect context rotation
+- `internal/agent/skills.go` (or wherever skill loading happens) — add re-injection hook
+- `internal/agent/templates/coder.md.tpl` — add skill eviciton warning section
+
+**Implementation:**
+
+### Step 1: Track active skills
+
+```go
+type activeSkill struct {
+    name      string
+    content   string
+    loadedAt  int // turn number when loaded
+    reInjected bool
+}
+
+type agent struct {
+    // ... existing fields
+    activeSkills map[string]*activeSkill
+    turnCounter  int
+}
+```
+
+When a skill is loaded (via the skill-loading mechanism in `view.go` or wherever `Tracker.IsLoaded()` is called), register it:
+
+```go
+func (a *agent) registerSkill(name, content string) {
+    a.activeSkills[name] = &activeSkill{
+        name:     name,
+        content:  content,
+        loadedAt: a.turnCounter,
+    }
+}
+```
+
+### Step 2: Detect context window rotation
+
+When the LLM provider returns a response indicating context was truncated (or when the agent's message history exceeds a threshold), trigger re-injection:
+
+```go
+func (a *agent) maybeReinjectSkills() {
+    if len(a.activeSkills) == 0 {
+        return
+    }
+    
+    // Detect rotation: if the first message in history has changed
+    // (this is provider-dependent — some providers summarize old turns)
+    // Simple heuristic: if turn count exceeds a threshold relative to skills' loadedAt
+    for _, skill := range a.activeSkills {
+        turnsSinceLoad := a.turnCounter - skill.loadedAt
+        if turnsSinceLoad > 20 && !skill.reInjected {
+            // Re-inject skill content as a system message
+            a.messages = append(a.messages, Message{
+                Role: "system",
+                Content: fmt.Sprintf("[Skill re-injection: %s]\n%s", skill.name, skill.content),
+            })
+            skill.reInjected = true
+            skill.loadedAt = a.turnCounter // Reset counter
+        }
+    }
+}
+```
+
+### Step 3: Add to system prompt
+
+In `coder.md.tpl`:
+
+```markdown
+<skill_persistence>
+Skills loaded earlier in this conversation may be evicted from context as the conversation grows. When you notice a skill rule you previously loaded is no longer in your recent context, re-read the skill file before proceeding. The agent framework will attempt to re-inject critical skills automatically, but you should verify compliance.
+</skill_persistence>
+```
+
+### Step 4: Alternative approach — always-attached skills
+
+For critical skills (project rules, code style), mark them as "sticky" in the skill config:
+
+```json
+{
+  "skills": {
+    "project-rules": {
+      "sticky": true  // Re-injected on every context rotation
+    }
+  }
+}
+```
+
+**Verification:** Load a skill, run enough turns to trigger rotation, assert the skill content appears in the message history after re-injection.
+
+---
+
+## 6. Edit Conflict Detection for Concurrent Modifications
+
+**Problem:** If the user edits a file in their IDE while the agent is editing it, the agent may clobber their changes or fail with an obscure `old_string not found` error.
+
+**Files to modify:**
+- `internal/agent/tools/edit.go` — enhance conflict detection
+- `internal/agent/tools/write.go` — same for write
+- `internal/agent/tools/edit.md` — document conflict behavior
+- `internal/agent/tools/multiedit.md` — document conflict behavior
+
+**Implementation:**
+
+### Step 1: Track file content hash at read time
+
+In `edit.go`, add a content hash to the tool's internal tracking:
+
+```go
+import "crypto/sha256"
+
+type fileSnapshot struct {
+    path       string
+    hash       [32]byte
+    modTime    time.Time
+    lineCount  int
+}
+
+// In-memory cache of last-read file states
+var fileSnapshots = struct {
+    sync.RWMutex
+    m map[string]fileSnapshot
+}{m: make(map[string]fileSnapshot)}
+```
+
+When `view` reads a file, store a snapshot:
+
+```go
+func recordSnapshot(path string, content []byte) {
+    info, _ := os.Stat(path)
+    fileSnapshots.Lock()
+    fileSnapshots.m[path] = fileSnapshot{
+        path:      path,
+        hash:      sha256.Sum256(content),
+        modTime:   info.ModTime(),
+        lineCount: strings.Count(string(content), "\n") + 1,
+    }
+    fileSnapshots.Unlock()
+}
+```
+
+### Step 2: Check for conflicts at edit time
+
+In `edit.go`, before applying the edit:
+
+```go
+func checkConflict(path string) error {
+    fileSnapshots.RLock()
+    snapshot, exists := fileSnapshots.m[path]
+    fileSnapshots.RUnlock()
+    
+    if !exists {
+        return nil // Never read, no baseline to compare — proceed
+    }
+    
+    current, err := os.ReadFile(path)
+    if err != nil {
+        return nil // File might not exist anymore
+    }
+    
+    currentHash := sha256.Sum256(current)
+    if currentHash != snapshot.hash {
+        // File was modified externally
+        currentInfo, _ := os.Stat(path)
+        return fmt.Errorf(
+            "CONFLICT: %s was modified externally since last read (read mtime=%s, current mtime=%s). Re-read the file before editing to avoid clobbering changes.",
+            path,
+            snapshot.modTime.Format(time.RFC3339),
+            currentInfo.ModTime().Format(time.RFC3339),
+        )
+    }
+    return nil
+}
+```
+
+### Step 3: Apply the check in edit's Execute method
+
+```go
+func (t *EditTool) Execute(ctx context.Context, params EditParams) (*EditResult, error) {
+    // ... existing validation
+    
+    if err := checkConflict(params.FilePath); err != nil {
+        return &EditResult{
+            Error:   err.Error(),
+            Success: false,
+        }, nil
+    }
+    
+    // ... proceed with normal edit logic
+}
+```
+
+### Step 4: Rich conflict error message
+
+The error message should include a diff hint:
+
+```go
+return fmt.Errorf(
+    "CONFLICT: %s was modified externally since last read.\n"+
+        "  Read snapshot:  %d lines, mtime %s\n"+
+        "  Current file:   %d lines, mtime %s\n"+
+        "Action required: Re-read the file with `view` to see current content, then retry the edit.",
+    path,
+    snapshot.lineCount, snapshot.modTime.Format(time.RFC3339),
+    currentLineCount, currentModTime.Format(time.RFC3339),
+)
+```
+
+### Step 5: Update snapshot on successful edit
+
+After a successful edit, update the snapshot so subsequent edits don't trigger false conflicts:
+
+```go
+// After successful edit:
+recordSnapshot(params.FilePath, newContent)
+```
+
+**Verification:** Unit test that (1) reads a file, (2) externally modifies it, (3) attempts edit — asserts conflict error. Then test that re-reading + editing succeeds.
+
+---
+
+## 7. Structured Sub-Agent Result Handoff
+
+**Problem:** When a task agent completes, the parent agent gets the text response but not the `Artifacts` metadata (which files were created/modified). The parent has to re-discover what changed.
+
+**Files to modify:**
+- `internal/agent/agent.go` — where sub-agents are spawned and results collected
+- `internal/agent/templates/task.md.tpl` — instruct sub-agent to output structured result
+- `internal/agent/templates/coder.md.tpl` — instruct parent to parse sub-agent results
+
+**Implementation:**
+
+### Step 1: Define the result schema
+
+In `internal/agent/agent.go`:
+
+```go
+type SubAgentResult struct {
+    Summary   string   `json:"summary"`
+    Artifacts []string `json:"artifacts"`
+    Errors    []string `json:"errors,omitempty"`
+    FilesRead []string `json:"files_read,omitempty"`
+}
+```
+
+### Step 2: Instruct sub-agent to output structured results
+
+In `task.md.tpl`, add at the end:
+
+```markdown
+<result_format>
+When your task is complete, end your response with a structured result block:
+
+<result>
+summary: One-line summary of what was accomplished
+artifacts:
+  - path/to/file/created.go
+  - path/to/file/modified.go
+errors:
+  - (optional) any errors encountered
+</result>
+</result_format>
+```
+
+### Step 3: Parse the result block in the parent agent
+
+In the parent agent's handler for sub-agent completion:
+
+```go
+func parseSubAgentResult(response string) (*SubAgentResult, error) {
+    // Extract content between <result> and </result>
+    start := strings.Index(response, "<result>")
+    end := strings.Index(response, "</result>")
+    
+    if start == -1 || end == -1 {
+        // No structured result — treat entire response as summary
+        return &SubAgentResult{
+            Summary: strings.TrimSpace(response),
+        }, nil
+    }
+    
+    block := response[start+len("<result>"):end]
+    result := &SubAgentResult{}
+    
+    // Parse YAML-like structure
+    for _, line := range strings.Split(block, "\n") {
+        line = strings.TrimSpace(line)
+        if strings.HasPrefix(line, "summary:") {
+            result.Summary = strings.TrimPrefix(line, "summary:")
+        } else if strings.HasPrefix(line, "- ") {
+            result.Artifacts = append(result.Artifacts, strings.TrimPrefix(line, "- "))
+        }
+    }
+    
+    return result, nil
+}
+```
+
+### Step 4: Inject artifacts into parent's conversation
+
+After parsing:
+
+```go
+func (a *agent) handleSubAgentResult(result *SubAgentResult) {
+    // The parent agent now has structured knowledge of what the sub-agent did
+    artifactMsg := fmt.Sprintf(
+        "[Sub-agent completed]\nSummary: %s\nFiles affected: %s",
+        result.Summary,
+        strings.Join(result.Artifacts, ", "),
+    )
+    a.messages = append(a.messages, Message{
+        Role:    "system",
+        Content: artifactMsg,
+    })
+    
+    // Update the parent's file tracker so it knows these files have been modified
+    for _, path := range result.Artifacts {
+        // Invalidate any cached content for these paths
+        // so the parent re-reads if needed
+    }
+}
+```
+
+**Verification:** Spawn a sub-agent with a task that creates a file. Assert the parent receives the artifact path in structured form.
+
+---
+
+## 8. Unified Ignore Chain for Grep/Glob
+
+**Problem:** `.floydignore` support is mentioned in tool descriptions but inconsistent in the Go code. Noise scoring and ignore patterns are applied at different levels. Results are unpredictable.
+
+**Files to modify:**
+- `internal/agent/tools/grep.go` — consolidate ignore logic
+- `internal/agent/tools/glob.go` — consolidate ignore logic
+- `internal/ignore/ignore.go` (new) — unified ignore chain package
+- `internal/agent/tools/grep.md` — document the ignore priority
+- `internal/agent/tools/glob.md` — document the ignore priority
+
+**Implementation:**
+
+### Step 1: Create the unified ignore package
+
+New file `internal/ignore/ignore.go`:
+
+```go
+package ignore
+
+import (
+    "bufio"
+    "os"
+    "path/filepath"
+    "strings"
+)
+
+// IgnoreChain applies patterns in priority order:
+// 1. Always-hidden (dotfiles, .git)
+// 2. .gitignore
+// 3. .floydignore
+// 4. Built-in noise (vendor/, node_modules/, etc.) — these are deprioritized, not excluded
+type IgnoreChain struct {
+    patterns   []string
+    noiseDirs  []string
+    noiseScore func(path string) int
+}
+
+var defaultNoiseDirs = []string{
+    "vendor", "node_modules", "__pycache__", ".tox",
+    "dist", "build", "target", "out", "bin",
+    ".next", ".nuxt", "coverage", ".cache",
+}
+
+func New(root string) *IgnoreChain {
+    ic := &IgnoreChain{
+        noiseDirs: defaultNoiseDirs,
+    }
+    ic.loadGitignore(root)
+    ic.loadFloydignore(root)
+    return ic
+}
+
+func (ic *IgnoreChain) loadGitignore(root string) {
+    path := filepath.Join(root, ".gitignore")
+    ic.loadFile(path)
+}
+
+func (ic *IgnoreChain) loadFloydignore(root string) {
+    path := filepath.Join(root, ".floydignore")
+    ic.loadFile(path)
+}
+
+func (ic *IgnoreChain) loadFile(path string) {
+    f, err := os.Open(path)
+    if err != nil {
+        return
+    }
+    defer f.Close()
+    scanner := bufio.NewScanner(f)
+    for scanner.Scan() {
+        line := strings.TrimSpace(scanner.Text())
+        if line == "" || strings.HasPrefix(line, "#") {
+            continue
+        }
+        ic.patterns = append(ic.patterns, line)
+    }
+}
+
+// IsIgnored returns true if the path should be completely excluded.
+func (ic *IgnoreChain) IsIgnored(path string) bool {
+    // Check built-in hidden patterns
+    base := filepath.Base(path)
+    if strings.HasPrefix(base, ".") && base != "." && base != ".." {
+        return true
+    }
+    
+    // Check loaded patterns (.gitignore + .floydignore)
+    for _, pattern := range ic.patterns {
+        if matched, _ := filepath.Match(pattern, base); matched {
+            return true
+        }
+        // Handle directory patterns like "vendor/"
+        cleanPattern := strings.TrimSuffix(pattern, "/")
+        if strings.Contains(path, cleanPattern+string(filepath.Separator)) {
+            return true
+        }
+    }
+    return false
+}
+
+// NoiseScore returns a priority score. Higher = more noise = deprioritized.
+func (ic *IgnoreChain) NoiseScore(path string) int {
+    score := 0
+    for _, dir := range ic.noiseDirs {
+        if strings.Contains(path, dir+string(filepath.Separator)) {
+            score += 100
+            break
+        }
+    }
+    // Third-party package paths
+    if strings.Contains(path, "third_party") ||
+        strings.Contains(path, "external") ||
+        strings.Contains(path, "deps") {
+        score += 50
+    }
+    // Generated files
+    if strings.HasSuffix(path, ".pb.go") ||
+        strings.HasSuffix(path, ".generated.go") ||
+        strings.HasSuffix(path, "_gen.go") {
+        score += 25
+    }
+    return score
+}
+```
+
+### Step 2: Wire into grep.go
+
+Replace the existing `noiseScore` function with:
+
+```go
+func (t *GrepTool) Execute(ctx context.Context, params GrepParams) (*GrepResult, error) {
+    root := params.Path
+    if root == "" {
+        root = "."
+    }
+    ic := ignore.New(root)
+    
+    // ... existing search logic
+    
+    // When collecting results:
+    for _, match := range matches {
+        if ic.IsIgnored(match.Path) {
+            continue // Skip fully ignored files
+        }
+        match.NoiseScore = ic.NoiseScore(match.Path)
+    }
+    
+    // Sort: noise score ascending (low noise first), then by mod time
+    sort.Slice(matches, func(i, j int) bool {
+        if matches[i].NoiseScore != matches[j].NoiseScore {
+            return matches[i].NoiseScore < matches[j].NoiseScore
+        }
+        return matches[i].ModTime.After(matches[j].ModTime)
+    })
+}
+```
+
+### Step 3: Same for glob.go
+
+Replace `globNoiseScore` with `ic.NoiseScore`.
+
+### Step 4: Update tool descriptions
+
+In `grep.md` and `glob.md`, update the `<ignore_support>` section:
+
+```markdown
+<ignore_support>
+Results are filtered using a unified ignore chain (in order):
+1. Hidden files and directories (starting with `.`)
+2. `.gitignore` patterns from the search root
+3. `.floydignore` patterns from the search root
+4. Noise directories (vendor/, node_modules/, etc.) — not excluded, but sorted to the bottom of results
+</ignore_support>
+```
+
+**Verification:** Create a test directory with `.gitignore`, `.floydignore`, and noise directories. Assert that grep/glob results respect the full chain and noise is deprioritized.
+
+---
+
+## 9. Structured Session Memory
+
+**Problem:** The `.floyd/.supercache` tools exist in the MCP layer but aren't wired into the base agent prompt. The agent has no tool to explicitly store or retrieve conclusions between sessions. Everything is lost when the session ends.
+
+**Files to modify:**
+- `internal/agent/templates/coder.md.tpl` — add memory tools to the prompt
+- `internal/agent/agent.go` — wire cache tools into the base tool set
+- `internal/agent/tools/cache/` (new) — built-in cache tools (not MCP-dependent)
+
+**Implementation:**
+
+### Step 1: Create built-in cache tools
+
+New file `internal/agent/tools/cache/store.go`:
+
+```go
+package cache
+
+import (
+    "context"
+    "encoding/json"
+    "os"
+    "path/filepath"
+    "time"
+)
+
+type StoreParams struct {
+    Key   string `json:"key"`
+    Value string `json:"value"`
+    TTL   int    `json:"ttl,omitempty"` // seconds, 0 = no expiry
+}
+
+type StoreResult struct {
+    Success bool   `json:"success"`
+    Path    string `json:"path"`
+}
+
+func Store(ctx context.Context, params StoreParams) (*StoreResult, error) {
+    dir := cacheDir(ctx)
+    os.MkdirAll(dir, 0755)
+    
+    entry := map[string]interface{}{
+        "key":       params.Key,
+        "value":     params.Value,
+        "stored_at": time.Now().UTC().Format(time.RFC3339),
+        "ttl":       params.TTL,
+    }
+    
+    data, _ := json.MarshalIndent(entry, "", "  ")
+    path := filepath.Join(dir, safeFilename(params.Key)+".json")
+    
+    if err := os.WriteFile(path, data, 0644); err != nil {
+        return nil, err
+    }
+    
+    return &StoreResult{Success: true, Path: path}, nil
+}
+
+func Retrieve(ctx context.Context, key string) (string, error) {
+    path := filepath.Join(cacheDir(ctx), safeFilename(key)+".json")
+    data, err := os.ReadFile(path)
+    if err != nil {
+        return "", fmt.Errorf("no cached entry for key %q", key)
+    }
+    var entry map[string]interface{}
+    json.Unmarshal(data, &entry)
+    return entry["value"].(string), nil
+}
+
+func cacheDir(ctx context.Context) string {
+    // Use the agent's data directory (.floyd-fork or .floyd)
+    home, _ := os.UserHomeDir()
+    return filepath.Join(home, ".floyd", "cache")
+}
+
+func safeFilename(key string) string {
+    // Replace path separators and special chars
+    r := strings.NewReplacer("/", "_", ":", "_", " ", "_", "\n", "")
+    return r.Replace(key)
+}
+```
+
+### Step 2: Register as built-in tools
+
+In the tool registration (wherever `edit`, `view`, etc. are registered), add:
+
+```go
+tools = append(tools,
+    &Tool{
+        Name:        "cache_store",
+        Description: "Persist a key-value pair for cross-session retrieval. Use for conclusions, decisions, and architectural notes.",
+        // ...
+    },
+    &Tool{
+        Name:        "cache_retrieve",
+        Description: "Retrieve a previously stored value by key. Returns empty if not found or expired.",
+        // ...
+    },
+    &Tool{
+        Name:        "cache_list",
+        Description: "List all stored cache keys and their ages.",
+        // ...
+    },
+)
+```
+
+### Step 3: Add to system prompt
+
+In `coder.md.tpl`, add to the `<continuity>` section:
+
+```markdown
+<session_memory>
+You have access to cache tools for persisting knowledge across sessions:
+- `cache_store`: Save a key-value pair (conclusions, decisions, architecture notes)
+- `cache_retrieve`: Get a previously saved value
+- `cache_list`: See all saved keys
+
+Use these proactively:
+- At session end: store your conclusions and open questions
+- At session start: retrieve any prior context for the current project
+- When making architectural decisions: store the reasoning for future reference
+</session_memory>
+```
+
+### Step 4: Scope cache to project
+
+```go
+func cacheDir(ctx context.Context) string {
+    home, _ := os.UserHomeDir()
+    // Use cwd hash to scope cache per project
+    cwd, _ := os.Getwd()
+    projectHash := fmt.Sprintf("%x", sha256.Sum256([]byte(cwd)))[:12]
+    return filepath.Join(home, ".floyd", "cache", projectHash)
+}
+```
+
+**Verification:** Store a value, end session, start new session, retrieve — assert the value is present.
+
+---
+
+## 10. Dynamic System Prompt (Lazy Tool Description Loading)
+
+**Problem:** Every conversation loads all tool descriptions upfront (~15K tokens of overhead for a full tool set). For simple tasks that only need `view` and `grep`, this wastes ~40% of the context window.
+
+**Files to modify:**
+- `internal/agent/templates/coder.md.tpl` — restructure to support lazy loading
+- `internal/agent/agent.go` — add dynamic prompt construction
+- `internal/agent/tools/registry.go` (new) — tool description registry with lazy loading
+
+**Implementation:**
+
+### Step 1: Define tool tiers
+
+Not all tools are equally needed. Define tiers:
+
+```go
+const (
+    TierCore   = "core"   // Always loaded: view, edit, write, bash, glob, grep
+    TierCommon = "common" // Loaded on first use: multiedit, ls, web_fetch, web_search, download
+    TierRare   = "rare"   // Loaded on first use: sourcegraph, diagnostics, references, lsp_restart, job_*, cache_*
+)
+
+var toolTiers = map[string]string{
+    "view":       TierCore,
+    "edit":       TierCore,
+    "write":      TierCore,
+    "bash":       TierCore,
+    "glob":       TierCore,
+    "grep":       TierCore,
+    "multiedit":  TierCommon,
+    "ls":         TierCommon,
+    "web_fetch":  TierCommon,
+    "web_search": TierCommon,
+    "download":   TierCommon,
+    "todos":      TierCommon,
+    "sourcegraph": TierRare,
+    "diagnostics": TierRare,
+    "references":  TierRare,
+    "lsp_restart": TierRare,
+    "job_output":  TierRare,
+    "job_kill":    TierRare,
+    "cache_store":    TierRare,
+    "cache_retrieve": TierRare,
+}
+```
+
+### Step 2: Dynamic prompt construction
+
+In the agent's prompt builder, instead of including all tool descriptions at once:
+
+```go
+type promptBuilder struct {
+    loadedTools map[string]bool
+    allTools    map[string]*ToolDescription
+}
+
+func (pb *promptBuilder) buildSystemPrompt() string {
+    var sb strings.Builder
+    
+    // Always include core sections (identity, rules, style, etc.)
+    sb.WriteString(pb.renderStaticSections())
+    
+    // Include only core tool descriptions
+    for name, desc := range pb.allTools {
+        if toolTiers[name] == TierCore {
+            sb.WriteString(desc.Render())
+            pb.loadedTools[name] = true
+        }
+    }
+    
+    // Include summary of available-but-not-loaded tools
+    sb.WriteString("<available_tools>\n")
+    sb.WriteString("The following tools are available but not yet loaded. ")
+    sb.WriteString("You may call them — their descriptions will be injected on first use:\n")
+    for name, desc := range pb.allTools {
+        if !pb.loadedTools[name] {
+            sb.WriteString(fmt.Sprintf("- %s: %s\n", name, desc.OneLineSummary()))
+        }
+    }
+    sb.WriteString("</available_tools>\n")
+    
+    return sb.String()
+}
+```
+
+### Step 3: Inject description on first use
+
+When the agent calls a tool that hasn't been loaded yet:
+
+```go
+func (a *agent) handleToolCall(toolName string) error {
+    if !a.promptBuilder.loadedTools[toolName] {
+        // Inject the full tool description into the conversation
+        desc := a.promptBuilder.allTools[toolName]
+        injection := fmt.Sprintf(
+            "[Tool description loaded: %s]\n%s",
+            toolName, desc.Render(),
+        )
+        a.messages = append(a.messages, Message{
+            Role:    "system",
+            Content: injection,
+        })
+        a.promptBuilder.loadedTools[toolName] = true
+    }
+    
+    // Proceed with tool execution
+    return a.executeTool(toolName)
+}
+```
+
+### Step 4: One-line summaries for each tool
+
+Add a `OneLineSummary()` method to each tool description. These are already in the `.md` files as the first line:
+
+```go
+// In tool .md files, the first line is already a one-line summary:
+// "Reads and displays file contents with line numbers for examining code, logs, or text data."
+// "Fast content search tool that finds files containing specific text/patterns."
+
+func (t *ToolDescription) OneLineSummary() string {
+    return t.oneLiner // Extracted from first line of .md file at build time
+}
+```
+
+### Step 5: Token savings calculation
+
+| Tool Set | Tokens (current) | Tokens (lazy) | Savings |
+|----------|-----------------|---------------|---------|
+| All tools loaded | ~15,000 | — | — |
+| Core only (6 tools) | — | ~6,000 | 60% |
+| Core + Common (11 tools) | — | ~10,000 | 33% |
+| Core + Common + Rare (all) | — | ~15,000 | 0% |
+
+For most coding tasks (which use core + 1-2 common tools), savings are 40-60%.
+
+### Step 6: Fallback — always load for sub-agents
+
+Sub-agents run shorter sessions and need all their tools immediately. In `task.md.tpl`:
+
+```go
+func (a *agent) buildSubAgentPrompt(tools []string) string {
+    // For sub-agents, load all requested tools upfront
+    pb := newPromptBuilder(a.allTools)
+    for _, name := range tools {
+        pb.loadedTools[name] = true
+    }
+    return pb.buildSystemPrompt()
+}
+```
+
+**Verification:** Start a session with a simple task ("read this file"). Assert only core tools are in the system prompt. Then call `web_search` and assert its description is injected into the conversation.
+
+---
+
+## Summary
+
+| # | Improvement | Effort | Impact |
+|---|------------|--------|--------|
+| 1 | Golden file test fix | Small | Unblocks CI |
+| 2 | Retry circuit breaker | Medium | Eliminates infinite retry loops |
+| 3 | Token budget awareness | Medium | Prevents context exhaustion |
+| 4 | Bash truncation line numbers | Small | Enables targeted re-reading |
+| 5 | Skill re-injection | Medium | Preserves skill rules across long sessions |
+| 6 | Edit conflict detection | Medium | Prevents clobbering user changes |
+| 7 | Structured sub-agent handoff | Medium | Reliable multi-agent coordination |
+| 8 | Unified ignore chain | Medium | Predictable grep/glob results |
+| 9 | Session memory | Medium | Cross-session knowledge persistence |
+| 10 | Dynamic system prompt | Large | 40-60% token savings on simple tasks |
+
+**Recommended order:** 1 → 2 → 4 → 6 → 3 → 5 → 7 → 8 → 9 → 10
+
+Fix tests first (unblocks everything), then quick wins (2, 4), then safety nets (6, 3), then capability enhancements (5, 7, 8), then persistence (9), then the architectural change (10).

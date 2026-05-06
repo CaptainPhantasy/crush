@@ -51,3 +51,21 @@ manpages/
 completions/crush.*sh
 .prettierignore
 .task
+
+# Governance agent state
+.floyd/
+
+# Delve debugger
+__debug_bin
+
+# Module cache
+.cache/
+
+# Local workspace artifacts
+.claude/
+.harness/
+.omp/
+FLOYD.md
+Issues/
+SSOT/
+node_modules/

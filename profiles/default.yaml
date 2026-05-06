@@ -1,0 +1,7 @@
+name: default
+description: "An AI assistant for software development and similar tasks with direct access to the terminal"
+data_dir: "~/.floyd-ff"
+replaces_binary: "floyd-ff-real"
+replaces_size_bytes: 58901762
+replaces_build_date: "2026-04-22"
+permission_mode: "confirm"

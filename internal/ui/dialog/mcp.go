@@ -14,9 +14,9 @@ import (
 
 const (
 	// MCPServersID is the identifier for the MCP servers dialog.
-	MCPServersID              = "mcp_servers"
-	mcpDialogMaxWidth         = 80
-	mcpDialogMaxHeight        = 20
+	MCPServersID       = "mcp_servers"
+	mcpDialogMaxWidth  = 80
+	mcpDialogMaxHeight = 20
 )
 
 // MCPServers represents a dialog for toggling MCP servers.
@@ -38,12 +38,12 @@ type MCPServers struct {
 
 // MCPServerItem represents an MCP server list item.
 type MCPServerItem struct {
-	name      string
-	disabled  bool
-	t         *styles.Styles
-	m         fuzzy.Match
-	cache     map[int]string
-	focused   bool
+	name     string
+	disabled bool
+	t        *styles.Styles
+	m        fuzzy.Match
+	cache    map[int]string
+	focused  bool
 }
 
 var (

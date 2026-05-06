@@ -163,7 +163,7 @@ func (p *PluginsLibrary) loadPlugins() {
 		if count > 0 {
 			status = PluginStatusConnected
 		}
-		
+
 		p.plugins = append(p.plugins, PluginInfo{
 			Name:        name,
 			Description: fmt.Sprintf("MCP Server (%s)", mcpCfg.Type),

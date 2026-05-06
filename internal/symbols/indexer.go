@@ -291,12 +291,12 @@ func (idx *Index) indexGoFile(path string) error {
 
 // TypeScript/JavaScript patterns
 var (
-	tsFuncRegex     = regexp.MustCompile(`(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*(\([^)]*\))`)
-	tsArrowRegex    = regexp.MustCompile(`(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?\([^)]*\)\s*(?::\s*[^=]+)?\s*=>`)
-	tsClassRegex    = regexp.MustCompile(`(?:export\s+)?(?:abstract\s+)?class\s+(\w+)`)
+	tsFuncRegex      = regexp.MustCompile(`(?:export\s+)?(?:async\s+)?function\s+(\w+)\s*(\([^)]*\))`)
+	tsArrowRegex     = regexp.MustCompile(`(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s+)?\([^)]*\)\s*(?::\s*[^=]+)?\s*=>`)
+	tsClassRegex     = regexp.MustCompile(`(?:export\s+)?(?:abstract\s+)?class\s+(\w+)`)
 	tsInterfaceRegex = regexp.MustCompile(`(?:export\s+)?interface\s+(\w+)`)
-	tsTypeRegex     = regexp.MustCompile(`(?:export\s+)?type\s+(\w+)\s*=`)
-	tsImportRegex   = regexp.MustCompile(`import\s+.*from\s+['"]([^'"]+)['"]`)
+	tsTypeRegex      = regexp.MustCompile(`(?:export\s+)?type\s+(\w+)\s*=`)
+	tsImportRegex    = regexp.MustCompile(`import\s+.*from\s+['"]([^'"]+)['"]`)
 )
 
 func (idx *Index) indexTSFile(path string) error {
@@ -426,11 +426,11 @@ func (idx *Index) indexPythonFile(path string) error {
 
 // Rust patterns
 var (
-	rustFnRegex   = regexp.MustCompile(`^\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)\s*(\([^)]*\))`)
+	rustFnRegex     = regexp.MustCompile(`^\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)\s*(\([^)]*\))`)
 	rustStructRegex = regexp.MustCompile(`^\s*(?:pub\s+)?struct\s+(\w+)`)
-	rustEnumRegex = regexp.MustCompile(`^\s*(?:pub\s+)?enum\s+(\w+)`)
-	rustImplRegex = regexp.MustCompile(`^impl\s+(?:<[^>]+>\s+)?(\w+)`)
-	rustUseRegex  = regexp.MustCompile(`^\s*use\s+([^;]+);`)
+	rustEnumRegex   = regexp.MustCompile(`^\s*(?:pub\s+)?enum\s+(\w+)`)
+	rustImplRegex   = regexp.MustCompile(`^impl\s+(?:<[^>]+>\s+)?(\w+)`)
+	rustUseRegex    = regexp.MustCompile(`^\s*use\s+([^;]+);`)
 )
 
 func (idx *Index) indexRustFile(path string) error {

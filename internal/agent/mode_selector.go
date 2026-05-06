@@ -63,10 +63,10 @@ var commandTools = map[string]bool{
 
 // readTools are tools that read information, indicating exploration/planning.
 var readTools = map[string]bool{
-	"view":       true,
-	"glob":       true,
-	"grep":       true,
-	"ls":         true,
+	"view":        true,
+	"glob":        true,
+	"grep":        true,
+	"ls":          true,
 	"sourcegraph": true,
 }
 
@@ -196,10 +196,10 @@ func (s *ModeSelector) Reset() {
 
 // TaskClassification represents the complexity tier of a task.
 type TaskClassification struct {
-	Tier             string // "short", "mid", or "long_horizon"
-	Score            int
-	SessionBudget    int // suggested max tool calls
-	CheckpointEvery  int // steps between checkpoints (0 = none)
+	Tier              string // "short", "mid", or "long_horizon"
+	Score             int
+	SessionBudget     int // suggested max tool calls
+	CheckpointEvery   int // steps between checkpoints (0 = none)
 	HeartbeatInterval int // steps between progress checks
 }
 
@@ -207,9 +207,10 @@ type TaskClassification struct {
 // Returns a TaskClassification with the complexity tier and logistics.
 //
 // Scoring:
-//   scope: single_file=1, two_to_five=2, six_plus=3, cross_module=4, cross_project=5
-//   intent: fix_bug=1, add_feature=2, refactor=3, architecture=4, greenfield=5
-//   uncertainty: clear_spec=1, partial_spec=2, ambiguous=3, exploratory=4
+//
+//	scope: single_file=1, two_to_five=2, six_plus=3, cross_module=4, cross_project=5
+//	intent: fix_bug=1, add_feature=2, refactor=3, architecture=4, greenfield=5
+//	uncertainty: clear_spec=1, partial_spec=2, ambiguous=3, exploratory=4
 func ClassifyTask(userMessage string) TaskClassification {
 	score := classifyScope(userMessage) + classifyIntent(userMessage) + classifyUncertainty(userMessage)
 

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Floyd Desktop</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .header {
+            padding: 16px 24px;
+            background: #1e293b;
+            border-bottom: 1px solid #334155;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            -webkit-app-region: drag;
+        }
+        .header h1 {
+            font-size: 16px;
+            font-weight: 600;
+            color: #f8fafc;
+        }
+        .header .profile-badge {
+            background: #3b82f6;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        .header .status {
+            margin-left: auto;
+            font-size: 12px;
+            color: #94a3b8;
+            -webkit-app-region: no-drag;
+        }
+        .main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 24px;
+            overflow-y: auto;
+        }
+        .welcome {
+            max-width: 640px;
+            margin: auto;
+            text-align: center;
+        }
+        .welcome h2 {
+            font-size: 24px;
+            margin-bottom: 8px;
+            color: #f8fafc;
+        }
+        .welcome p {
+            color: #94a3b8;
+            line-height: 1.6;
+            margin-bottom: 24px;
+        }
+        .info-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            text-align: left;
+            margin-top: 16px;
+        }
+        .info-card {
+            background: #1e293b;
+            border: 1px solid #334155;
+            border-radius: 8px;
+            padding: 12px 16px;
+        }
+        .info-card label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #64748b;
+            display: block;
+            margin-bottom: 4px;
+        }
+        .info-card span {
+            font-size: 14px;
+            color: #e2e8f0;
+            font-family: 'SF Mono', Menlo, monospace;
+        }
+        .footer {
+            padding: 12px 24px;
+            background: #1e293b;
+            border-top: 1px solid #334155;
+            font-size: 12px;
+            color: #64748b;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Floyd Desktop</h1>
+        <span class="profile-badge" id="profile-badge">default</span>
+        <span class="status" id="status">Connected</span>
+    </div>
+    <div class="main">
+        <div class="welcome">
+            <h2>Floyd Harness Consolidated</h2>
+            <p>
+                This is the unified Floyd Desktop shell. All 8 harness profiles
+                are now available through a single binary, differentiated by profile.
+            </p>
+            <div class="info-grid">
+                <div class="info-card">
+                    <label>Profile</label>
+                    <span id="info-profile">default</span>
+                </div>
+                <div class="info-card">
+                    <label>Platform</label>
+                    <span id="info-platform">—</span>
+                </div>
+                <div class="info-card">
+                    <label>Version</label>
+                    <span id="info-version">—</span>
+                </div>
+                <div class="info-card">
+                    <label>Backend</label>
+                    <span id="info-backend">floyd (Go)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="footer">
+        Floyd Desktop &mdash; Legacy AI &mdash; Harness Consolidation v1
+    </div>
+    <script>
+        (async () => {
+            const api = window.electronAPI;
+            if (!api) {
+                document.getElementById('status').textContent = 'No Electron API';
+                return;
+            }
+
+            try {
+                const profile = await api.getProfile();
+                const platform = await api.getPlatform();
+                const version = await api.getAppVersion();
+
+                document.getElementById('profile-badge').textContent = profile;
+                document.getElementById('info-profile').textContent = profile;
+                document.getElementById('info-platform').textContent = platform;
+                document.getElementById('info-version').textContent = version || 'dev';
+                document.getElementById('status').textContent = 'Connected';
+            } catch (err) {
+                document.getElementById('status').textContent = 'Error: ' + err.message;
+            }
+        })();
+    </script>
+</body>
+</html>

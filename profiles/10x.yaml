@@ -1,0 +1,7 @@
+name: "10x"
+description: "An AI assistant for software development and similar tasks with direct access to the terminal"
+data_dir: "~/.floyd-10x"
+replaces_binary: "floyd-10x"
+replaces_size_bytes: 82307632
+replaces_build_date: "2026-04-20"
+permission_mode: "auto"

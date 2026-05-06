@@ -1,0 +1,88 @@
+# Floyd Profile Schema — v1
+# Location: ~/.floyd/profiles/<name>.yaml
+#
+# Each profile replaces one former harness binary.
+# The unified floyd binary loads the profile to determine:
+#   - Which data directory to use
+#   - How to describe itself
+#   - Optional model/guardrail overrides
+
+# ── Required fields ──────────────────────────────────────────────
+
+# Profile name. Must be unique. Used as --profile=<name> argument.
+name: string  # e.g., "default", "10x", "forensic"
+
+# Display description shown in --help output.
+description: string  # e.g., "An AI assistant for software development"
+
+# Data directory path. Expanded with ~/. Created on first use.
+# This is the ONLY behavioral differentiator from the current binary system.
+data_dir: string  # e.g., "~/.floyd-ff"
+
+# ── Optional fields ──────────────────────────────────────────────
+
+# Former binary name this profile replaces. For migration tracking only.
+replaces_binary: string  # e.g., "floyd-ff-real"
+
+# Size of the former binary in bytes. For migration audit.
+replaces_size_bytes: int  # e.g., 58901762
+
+# Build date of the former binary.
+replaces_build_date: string  # e.g., "2026-04-22"
+
+# Model shortcuts — profile-specific CLI flags for quick model switching.
+# Maps flag name to provider/model pair.
+model_shortcuts:
+  ? string  # flag name, e.g., "glm"
+  : string  # model spec, e.g., "5,47,47f,47x,46,46v,46vf,46vx,45,45v,45a,45ax,45f,4p,432"
+
+# Permission mode. Controls how the harness handles tool permission prompts.
+# "auto" = auto-accept all (equivalent to -y / --yolo)
+# "confirm" = ask for each dangerous operation
+# "strict" = block dangerous operations without asking
+permission_mode: string  # one of: "auto", "confirm", "strict"; default: "confirm"
+
+# Default model override. If set, this model is used instead of the global config.
+default_model:
+  provider: string  # e.g., "zai"
+  model: string  # e.g., "glm-5.1"
+  reasoning_effort: string  # optional: "low", "medium", "high"
+  think: bool  # optional: enable thinking mode
+
+# Guardrails — shell command restrictions.
+guardrails:
+  # Shell commands that are always blocked (never executed).
+  blocked_commands:
+    - string  # e.g., "rm -rf /", "mkfs"
+
+  # Shell commands that require confirmation.
+  confirm_commands:
+    - string  # e.g., "curl", "wget"
+
+  # Paths that are read-only (write attempts are blocked).
+  read_only_paths:
+    - string  # e.g., "~/.ssh/", "/etc/"
+
+  # Paths outside the project directory that require confirmation to write.
+  confirm_write_paths:
+    - string  # e.g., "/tmp/", "/var/"
+
+# Context budget overrides.
+context:
+  max_tokens: int  # optional: max context window
+  compaction_threshold: float  # optional: 0.0-1.0, when to compact
+
+# MCP server overrides for this profile.
+# If set, only these MCP servers are available (others from global config disabled).
+# If empty/omitted, all global MCP servers are available.
+mcp_override:
+  ? string  # MCP server name
+  : object  # same format as crush.json mcp section, or "disabled: true"
+
+# ── Validation Rules ─────────────────────────────────────────────
+#
+# 1. name must be non-empty, lowercase, alphanumeric + hyphens
+# 2. data_dir must be an absolute path or start with ~/
+# 3. permission_mode must be one of: auto, confirm, strict
+# 4. At minimum, name + description + data_dir are required
+# 5. All other fields are optional

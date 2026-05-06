@@ -70,12 +70,12 @@ type SkillsLibrary struct {
 
 // SkillsLibraryItem represents a skill list item.
 type SkillsLibraryItem struct {
-	skill     *skills.Skill
-	t         *styles.Styles
-	m         fuzzy.Match
-	cache     map[int]string
-	focused   bool
-	expanded  bool
+	skill    *skills.Skill
+	t        *styles.Styles
+	m        fuzzy.Match
+	cache    map[int]string
+	focused  bool
+	expanded bool
 }
 
 var (
@@ -506,7 +506,7 @@ func (s *SkillsLibraryItem) Render(width int) string {
 		if len(preview) > 300 {
 			preview = preview[:300] + "..."
 		}
-		
+
 		if s.focused {
 			displayTitle = displayTitle + "\n\n" + s.t.Base.Render(preview)
 		} else {

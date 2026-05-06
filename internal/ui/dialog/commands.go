@@ -10,7 +10,6 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
-	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/crush/internal/agents"
 	"github.com/charmbracelet/crush/internal/commands"
 	"github.com/charmbracelet/crush/internal/config"
@@ -18,6 +17,7 @@ import (
 	"github.com/charmbracelet/crush/internal/ui/common"
 	"github.com/charmbracelet/crush/internal/ui/list"
 	"github.com/charmbracelet/crush/internal/ui/styles"
+	uv "github.com/charmbracelet/ultraviolet"
 )
 
 // CommandsID is the identifier for the commands dialog.
@@ -27,7 +27,7 @@ const CommandsID = "commands"
 type CommandType uint
 
 // String returns the string representation of the CommandType.
-func (c CommandType) String() string { 
+func (c CommandType) String() string {
 	switch c {
 	case SystemCommands:
 		return "System"
@@ -56,9 +56,9 @@ const (
 	SystemCommands CommandType = iota
 	UserCommands
 	MCPPrompts
-	Agents       // Added for extensibility agents
-	Skills       // Added for extensibility skills  
-	Plugins      // Added for extensibility plugins
+	Agents  // Added for extensibility agents
+	Skills  // Added for extensibility skills
+	Plugins // Added for extensibility plugins
 )
 
 // Commands represents a dialog that shows available commands.
@@ -97,9 +97,9 @@ type Commands struct {
 
 	customCommands []commands.CustomCommand
 	mcpPrompts     []commands.MCPPrompt
-	agentItems     []CommandItem  // Added for extensibility agents
-	skillItems     []CommandItem  // Added for extensibility skills
-	pluginItems    []CommandItem  // Added for extensibility plugins
+	agentItems     []CommandItem // Added for extensibility agents
+	skillItems     []CommandItem // Added for extensibility skills
+	pluginItems    []CommandItem // Added for extensibility plugins
 }
 
 var _ Dialog = (*Commands)(nil)
