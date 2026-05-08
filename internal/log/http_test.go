@@ -1,10 +1,13 @@
 package log
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestHTTPRoundTripLogger(t *testing.T) {
@@ -70,4 +73,57 @@ func TestFormatHeaders(t *testing.T) {
 	if formatted["User-Agent"][0] != "test-agent" {
 		t.Error("User-Agent header should be preserved")
 	}
+}
+
+func TestBodyToString(t *testing.T) {
+	t.Run("nil body returns empty", func(t *testing.T) {
+		require.Equal(t, "", bodyToString(nil))
+	})
+
+	t.Run("json body pretty-printed", func(t *testing.T) {
+		rc := io.NopCloser(strings.NewReader(`{"key":"value"}`))
+		result := bodyToString(rc)
+		require.Contains(t, result, `"key"`)
+		require.Contains(t, result, `"value"`)
+	})
+
+	t.Run("plain text returns as-is", func(t *testing.T) {
+		rc := io.NopCloser(strings.NewReader("plain text"))
+		result := bodyToString(rc)
+		require.Equal(t, "plain text", result)
+	})
+}
+
+func TestDrainBody(t *testing.T) {
+	t.Run("nil returns NoBody", func(t *testing.T) {
+		r1, r2, err := drainBody(nil)
+		require.NoError(t, err)
+		require.Equal(t, http.NoBody, r1)
+		require.Equal(t, http.NoBody, r2)
+	})
+
+	t.Run("NoBody returns NoBody", func(t *testing.T) {
+		r1, r2, err := drainBody(http.NoBody)
+		require.NoError(t, err)
+		require.Equal(t, http.NoBody, r1)
+		require.Equal(t, http.NoBody, r2)
+	})
+
+	t.Run("drains and returns readable bodies", func(t *testing.T) {
+		rc := io.NopCloser(strings.NewReader("test data"))
+		r1, r2, err := drainBody(rc)
+		require.NoError(t, err)
+		b1, _ := io.ReadAll(r1)
+		b2, _ := io.ReadAll(r2)
+		require.Equal(t, "test data", string(b1))
+		require.Equal(t, "test data", string(b2))
+	})
+}
+
+func TestNewHTTPClient(t *testing.T) {
+	client := NewHTTPClient()
+	require.NotNil(t, client)
+	require.NotNil(t, client.Transport)
+	_, ok := client.Transport.(*HTTPRoundTripLogger)
+	require.True(t, ok, "Transport should be *HTTPRoundTripLogger")
 }

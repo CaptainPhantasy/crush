@@ -51,3 +51,77 @@ func TestLoadAll_MixedSources(t *testing.T) {
 	require.Len(t, cmds, 1)
 	require.Equal(t, "user:cmd", cmds[0].ID)
 }
+
+func TestNamedArgPattern(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		content string
+		want    []string
+	}{
+		{"", nil},
+		{"no args here", nil},
+		{"use $ARG1 and $ARG2", []string{"ARG1", "ARG2"}},
+		{"$FOO $BAR $BAZ", []string{"FOO", "BAR", "BAZ"}},
+		{"$lower is not matched, but $UPPER is", []string{"UPPER"}},
+		{"$VALID $VALID duplicate", []string{"VALID"}},
+		{"no match for $9start", nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.content, func(t *testing.T) {
+			t.Parallel()
+			got := extractArgNames(tt.content)
+			gotIDs := make([]string, len(got))
+			for i, a := range got {
+				gotIDs[i] = a.ID
+			}
+			if tt.want == nil {
+				require.Nil(t, got)
+			} else {
+				require.Equal(t, tt.want, gotIDs)
+			}
+		})
+	}
+}
+
+func TestIsMarkdownFile(t *testing.T) {
+	t.Parallel()
+
+	require.True(t, isMarkdownFile("README.md"))
+	require.True(t, isMarkdownFile("HELLO.MD"))
+	require.True(t, isMarkdownFile("file.Md"))
+	require.False(t, isMarkdownFile("script.js"))
+	require.False(t, isMarkdownFile("data.json"))
+	require.False(t, isMarkdownFile(""))
+}
+
+func TestBuildCommandID(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, "sub", "nested"), 0o755))
+	path := filepath.Join(dir, "sub", "nested", "hello.md")
+	require.NoError(t, os.WriteFile(path, []byte("content"), 0o644))
+
+	got := buildCommandID(path, dir, "user:")
+	require.Equal(t, "user:sub:nested:hello", got)
+}
+
+func TestExtractArgNames(t *testing.T) {
+	t.Parallel()
+
+	t.Run("single arg", func(t *testing.T) {
+		t.Parallel()
+		args := extractArgNames("Run $COMMAND")
+		require.Len(t, args, 1)
+		require.Equal(t, "COMMAND", args[0].ID)
+		require.True(t, args[0].Required)
+	})
+
+	t.Run("no args", func(t *testing.T) {
+		t.Parallel()
+		args := extractArgNames("no arguments")
+		require.Nil(t, args)
+	})
+}

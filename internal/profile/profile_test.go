@@ -147,3 +147,250 @@ func TestProfileNameValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestListAvailable(t *testing.T) {
+
+	t.Run("finds profiles from both search paths", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		t.Chdir(dir)
+
+		// Create ~/.floyd/profiles/ with two profiles
+		homeProfiles := filepath.Join(dir, ".floyd", "profiles")
+		if err := os.MkdirAll(homeProfiles, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(homeProfiles, "alpha.yaml"), []byte(`name: alpha
+description: "First"
+data_dir: "~/alpha"
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(homeProfiles, "beta.yaml"), []byte(`name: beta
+description: "Second"
+data_dir: "~/beta"
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		// Create ./profiles/ with one unique and one duplicate
+		cwdProfiles := filepath.Join(dir, "profiles")
+		if err := os.MkdirAll(cwdProfiles, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cwdProfiles, "beta.yaml"), []byte(`name: beta
+description: "Duplicate"
+data_dir: "~/beta"
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cwdProfiles, "gamma.yaml"), []byte(`name: gamma
+description: "Third"
+data_dir: "~/gamma"
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		names, err := ListAvailable()
+		if err != nil {
+			t.Fatalf("ListAvailable() unexpected error: %v", err)
+		}
+
+		// Should have alpha, beta, gamma (beta deduplicated)
+		if len(names) != 3 {
+			t.Errorf("ListAvailable() returned %d names, want 3: %v", len(names), names)
+		}
+
+		seen := make(map[string]bool)
+		for _, n := range names {
+			if seen[n] {
+				t.Errorf("duplicate name %q in results", n)
+			}
+			seen[n] = true
+		}
+		for _, want := range []string{"alpha", "beta", "gamma"} {
+			if !seen[want] {
+				t.Errorf("missing expected profile %q", want)
+			}
+		}
+	})
+
+	t.Run("filters non-yaml files", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		t.Chdir(dir)
+
+		cwdProfiles := filepath.Join(dir, "profiles")
+		if err := os.MkdirAll(cwdProfiles, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cwdProfiles, "valid.yaml"), []byte(`name: valid
+description: "OK"
+data_dir: "~/ok"
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Non-yaml files and directories should be ignored
+		if err := os.WriteFile(filepath.Join(cwdProfiles, "notes.txt"), []byte("not a profile"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(filepath.Join(cwdProfiles, "subdir"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+
+		names, err := ListAvailable()
+		if err != nil {
+			t.Fatalf("ListAvailable() unexpected error: %v", err)
+		}
+		if len(names) != 1 || names[0] != "valid" {
+			t.Errorf("ListAvailable() = %v, want [valid]", names)
+		}
+	})
+
+	t.Run("returns empty when no profiles", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		t.Chdir(dir)
+
+		names, err := ListAvailable()
+		if err != nil {
+			t.Fatalf("ListAvailable() unexpected error: %v", err)
+		}
+		if len(names) != 0 {
+			t.Errorf("ListAvailable() = %v, want []", names)
+		}
+	})
+}
+
+func TestLoadByName_SearchPaths(t *testing.T) {
+
+	t.Run("finds profile in home directory", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		t.Chdir(dir)
+
+		homeProfiles := filepath.Join(dir, ".floyd", "profiles")
+		if err := os.MkdirAll(homeProfiles, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(homeProfiles, "home-only.yaml"), []byte(`name: home-only
+description: "From home"
+data_dir: "~/.floyd-home"
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		p, err := LoadByName("home-only")
+		if err != nil {
+			t.Fatalf("LoadByName() unexpected error: %v", err)
+		}
+		if p.Name != "home-only" {
+			t.Errorf("Name = %q, want %q", p.Name, "home-only")
+		}
+	})
+
+	t.Run("finds profile in cwd profiles dir", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		t.Chdir(dir)
+
+		cwdProfiles := filepath.Join(dir, "profiles")
+		if err := os.MkdirAll(cwdProfiles, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cwdProfiles, "cwd-only.yaml"), []byte(`name: cwd-only
+description: "From cwd"
+data_dir: "~/.floyd-cwd"
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		p, err := LoadByName("cwd-only")
+		if err != nil {
+			t.Fatalf("LoadByName() unexpected error: %v", err)
+		}
+		if p.Name != "cwd-only" {
+			t.Errorf("Name = %q, want %q", p.Name, "cwd-only")
+		}
+	})
+
+	t.Run("prefers home over cwd when duplicate", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		t.Chdir(dir)
+
+		// Home version
+		homeProfiles := filepath.Join(dir, ".floyd", "profiles")
+		if err := os.MkdirAll(homeProfiles, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(homeProfiles, "dup.yaml"), []byte(`name: dup
+description: "Home version"
+data_dir: "~/home"
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		// CWD version (different description to detect which was loaded)
+		cwdProfiles := filepath.Join(dir, "profiles")
+		if err := os.MkdirAll(cwdProfiles, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(cwdProfiles, "dup.yaml"), []byte(`name: dup
+description: "CWD version"
+data_dir: "~/cwd"
+`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		p, err := LoadByName("dup")
+		if err != nil {
+			t.Fatalf("LoadByName() unexpected error: %v", err)
+		}
+		// Home is searched first, should get the home version
+		if p.Description != "Home version" {
+			t.Errorf("Description = %q, want %q (home version should be loaded first)", p.Description, "Home version")
+		}
+	})
+
+	t.Run("not found error", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("HOME", dir)
+		t.Chdir(dir)
+
+		_, err := LoadByName("nonexistent")
+		if err == nil {
+			t.Fatal("LoadByName() should fail for nonexistent profile")
+		}
+	})
+}
+
+func TestValidate_EdgeCases(t *testing.T) {
+	t.Parallel()
+
+	t.Run("valid permission_mode values", func(t *testing.T) {
+		t.Parallel()
+		for _, mode := range []string{"auto", "confirm", "strict"} {
+			p := &Profile{Name: "test", Description: "test", DataDir: "~/test", PermissionMode: mode}
+			if err := p.Validate(); err != nil {
+				t.Errorf("Validate() with permission_mode=%q: unexpected error: %v", mode, err)
+			}
+		}
+	})
+
+	t.Run("empty permission_mode is valid", func(t *testing.T) {
+		t.Parallel()
+		p := &Profile{Name: "test", Description: "test", DataDir: "/abs/path"}
+		if err := p.Validate(); err != nil {
+			t.Errorf("Validate() with empty permission_mode: unexpected error: %v", err)
+		}
+	})
+
+	t.Run("invalid permission_mode", func(t *testing.T) {
+		t.Parallel()
+		p := &Profile{Name: "test", Description: "test", DataDir: "/abs", PermissionMode: "wildwest"}
+		if err := p.Validate(); err == nil {
+			t.Fatal("Validate() should fail for invalid permission_mode")
+		}
+	})
+}
