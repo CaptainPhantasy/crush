@@ -76,9 +76,9 @@ func TestMCPs_Sorted(t *testing.T) {
 	t.Run("sorts by name ascending", func(t *testing.T) {
 		t.Parallel()
 		m := MCPs{
-			"zulu":   MCPConfig{Command: "z"},
-			"alpha":  MCPConfig{Command: "a"},
-			"mike":   MCPConfig{Command: "m"},
+			"zulu":  MCPConfig{Command: "z"},
+			"alpha": MCPConfig{Command: "a"},
+			"mike":  MCPConfig{Command: "m"},
 		}
 		sorted := m.Sorted()
 		require.Len(t, sorted, 3)
@@ -115,9 +115,9 @@ func TestLSPs_Sorted(t *testing.T) {
 	t.Run("sorts by name ascending", func(t *testing.T) {
 		t.Parallel()
 		l := LSPs{
-			"gopls":    LSPConfig{Command: "gopls"},
+			"gopls":      LSPConfig{Command: "gopls"},
 			"typescript": LSPConfig{Command: "typescript-language-server"},
-			"rust":     LSPConfig{Command: "rust-analyzer"},
+			"rust":       LSPConfig{Command: "rust-analyzer"},
 		}
 		sorted := l.Sorted()
 		require.Len(t, sorted, 3)

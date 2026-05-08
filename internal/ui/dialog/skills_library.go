@@ -245,14 +245,14 @@ func (s *SkillsLibrary) categoryTabBar(width int) string {
 		label := cat.Name
 
 		if i == s.selectedCategory {
-			tab = t.Base.Render("● ") + t.Base.Bold(true).Render(label)
+			tab = t.Dialog.SelectedItem.Render("● ") + t.Dialog.SelectedItem.Bold(true).Render(label)
 		} else {
-			tab = t.HalfMuted.Render(label)
+			tab = t.Dialog.SecondaryText.Render(label)
 		}
 		tabs = append(tabs, tab)
 	}
 
-	return strings.Join(tabs, t.HalfMuted.Render(" │ "))
+	return strings.Join(tabs, t.Dialog.SecondaryText.Render(" │ "))
 }
 
 // ID implements Dialog.
@@ -396,10 +396,10 @@ func (s *SkillsLibrary) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	}
 	if catName == "All" || catName == "" {
 		rc.Title = "Skills Library"
-		rc.TitleInfo = t.HalfMuted.Render(strings.Join([]string{"", string(rune(countDigits(totalCount))), " skills"}, ""))
+		rc.TitleInfo = t.Dialog.SecondaryText.Render(strings.Join([]string{"", string(rune(countDigits(totalCount))), " skills"}, ""))
 	} else {
 		rc.Title = "Skills Library"
-		rc.TitleInfo = t.HalfMuted.Render(" " + catName)
+		rc.TitleInfo = t.Dialog.SecondaryText.Render(" " + catName)
 	}
 
 	// Category tab bar
@@ -413,8 +413,8 @@ func (s *SkillsLibrary) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	// List
 	visibleCount := len(s.list.FilteredItems())
 	if visibleCount == 0 {
-		emptyView := "\n\n" + t.HalfMuted.Render("  No skills found in this category.") + "\n"
-		emptyView += t.HalfMuted.Render("  Check extensibility/skills/ to add more.")
+		emptyView := "\n\n" + t.Dialog.SecondaryText.Render("  No skills found in this category.") + "\n"
+		emptyView += t.Dialog.SecondaryText.Render("  Check extensibility/skills/ to add more.")
 		rc.AddPart(emptyView)
 	} else {
 		if s.list.Height() >= visibleCount {
@@ -482,8 +482,8 @@ func (s *SkillsLibraryItem) Render(width int) string {
 	styles := ListItemStyles{
 		ItemBlurred:     s.t.Dialog.NormalItem,
 		ItemFocused:     s.t.Dialog.SelectedItem.Bold(true),
-		InfoTextBlurred: s.t.Subtle,
-		InfoTextFocused: s.t.Subtle,
+		InfoTextBlurred: s.t.Dialog.ListItem.InfoBlurred,
+		InfoTextFocused: s.t.Dialog.ListItem.InfoBlurred,
 	}
 
 	displayInfo := ""
@@ -494,9 +494,9 @@ func (s *SkillsLibraryItem) Render(width int) string {
 	var metaStyle string
 	if s.focused {
 		// Use faint base text for description so it blends with selection
-		metaStyle = s.t.Subtle.Render(" • " + s.skill.Description)
+		metaStyle = s.t.Dialog.ListItem.InfoBlurred.Render(" • " + s.skill.Description)
 	} else {
-		metaStyle = s.t.Muted.Render(" • " + s.skill.Description)
+		metaStyle = s.t.Dialog.SecondaryText.Render(" • " + s.skill.Description)
 	}
 	displayTitle := s.skill.Name + metaStyle
 
@@ -508,9 +508,9 @@ func (s *SkillsLibraryItem) Render(width int) string {
 		}
 
 		if s.focused {
-			displayTitle = displayTitle + "\n\n" + s.t.Base.Render(preview)
+			displayTitle = displayTitle + "\n\n" + s.t.Dialog.NormalItem.Render(preview)
 		} else {
-			displayTitle = displayTitle + "\n\n" + s.t.HalfMuted.Render(preview)
+			displayTitle = displayTitle + "\n\n" + s.t.Dialog.ContentPanel.Render(preview)
 		}
 	}
 

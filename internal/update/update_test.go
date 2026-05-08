@@ -48,7 +48,6 @@ func (t testClient) Latest(ctx context.Context) (*Release, error) {
 	}, nil
 }
 
-
 func TestInfo_IsDevelopment(t *testing.T) {
 	t.Parallel()
 

@@ -342,28 +342,28 @@ func (c *Commands) commandsRadioView(sty *styles.Styles) string {
 	hasUserCmds := len(c.customCommands) > 0
 	hasMCPPrompts := len(c.mcpPrompts) > 0
 
-	selectedFn := func(t CommandType, label string) string {
+	selectedFn := func(t CommandType) string {
 		if t == c.selected {
-			return sty.RadioOn.Padding(0, 1).Render() + sty.Base.Bold(true).Render(label)
+			return sty.Radio.On.Padding(0, 1).Render() + sty.Radio.Label.Render(t.String())
 		}
-		return sty.RadioOff.Padding(0, 1).Render() + sty.HalfMuted.Render(label)
+		return sty.Radio.Off.Padding(0, 1).Render() + sty.Radio.Label.Render(t.String())
 	}
 
 	parts := []string{
-		selectedFn(SystemCommands, "System"),
+		selectedFn(SystemCommands),
 	}
 
 	if hasUserCmds {
-		parts = append(parts, selectedFn(UserCommands, fmt.Sprintf("User (%d)", len(c.customCommands))))
+		parts = append(parts, selectedFn(UserCommands))
 	}
 	if hasMCPPrompts {
-		parts = append(parts, selectedFn(MCPPrompts, fmt.Sprintf("MCP (%d)", len(c.mcpPrompts))))
+		parts = append(parts, selectedFn(MCPPrompts))
 	}
 
 	// Always include Agents, Skills, Plugins tabs
-	parts = append(parts, selectedFn(Agents, "Agents"))
-	parts = append(parts, selectedFn(Skills, "Skills"))
-	parts = append(parts, selectedFn(Plugins, "Plugins"))
+	parts = append(parts, selectedFn(Agents))
+	parts = append(parts, selectedFn(Skills))
+	parts = append(parts, selectedFn(Plugins))
 
 	return strings.Join(parts, " ")
 }
@@ -602,6 +602,17 @@ func (c *Commands) defaultCommands() []*CommandItem {
 
 	themeLabel := fmt.Sprintf("Cycle Theme (%s)", c.com.Styles.ActiveTheme())
 
+	// Add transparent background toggle.
+	transparentLabel := "Disable Background Color"
+	if cfg != nil && cfg.Options != nil && cfg.Options.TUI.Transparent != nil && *cfg.Options.TUI.Transparent {
+		transparentLabel = "Enable Background Color"
+	}
+	commands = append(commands, NewCommandItem(c.com.Styles, "toggle_transparent", transparentLabel, "", ActionToggleTransparentBackground{}))
+
+	commands = append(commands,
+		NewCommandItem(c.com.Styles, "quit", "Quit", "ctrl+c", tea.QuitMsg{}).WithAliases("exit"),
+	)
+
 	return append(commands,
 		NewCommandItem(c.com.Styles, "toggle_yolo", "Toggle Yolo Mode", "", ActionToggleYoloMode{}),
 		NewCommandItem(c.com.Styles, "toggle_mcp", "MCP Servers", "", ActionOpenDialog{MCPServersID}),
@@ -609,7 +620,6 @@ func (c *Commands) defaultCommands() []*CommandItem {
 		NewCommandItem(c.com.Styles, "cycle_theme", themeLabel, "←/→", ActionCycleTheme{}),
 		NewCommandItem(c.com.Styles, "toggle_help", "Toggle Help", "ctrl+g", ActionToggleHelp{}),
 		NewCommandItem(c.com.Styles, "init", "Initialize Project", "", ActionInitializeProject{}),
-		NewCommandItem(c.com.Styles, "quit", "Quit", "ctrl+c", tea.QuitMsg{}),
 	)
 }
 

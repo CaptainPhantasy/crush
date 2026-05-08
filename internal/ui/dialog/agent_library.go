@@ -266,15 +266,15 @@ func (a *AgentLibrary) categoryTabBar(width int) string {
 
 		if i == a.selectedCategory {
 			// Selected tab
-			tab = t.Base.Render("● ") + t.Base.Bold(true).Render(label)
+			tab = t.Dialog.SelectedItem.Render("● ") + t.Dialog.SelectedItem.Bold(true).Render(label)
 		} else {
 			// Unselected tab
-			tab = t.HalfMuted.Render(label)
+			tab = t.Dialog.SecondaryText.Render(label)
 		}
 		tabs = append(tabs, tab)
 	}
 
-	return strings.Join(tabs, t.HalfMuted.Render(" │ "))
+	return strings.Join(tabs, t.Dialog.SecondaryText.Render(" │ "))
 }
 
 // ID implements Dialog.
@@ -413,10 +413,10 @@ func (a *AgentLibrary) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	catName := a.categories[a.selectedCategory].Name
 	if catName == "All" {
 		rc.Title = "Agent Library"
-		rc.TitleInfo = t.HalfMuted.Render(strings.Join([]string{"", string(rune(countDigits(totalCount))), " agents"}, ""))
+		rc.TitleInfo = t.Dialog.SecondaryText.Render(strings.Join([]string{"", string(rune(countDigits(totalCount))), " agents"}, ""))
 	} else {
 		rc.Title = "Agent Library"
-		rc.TitleInfo = t.HalfMuted.Render(" " + catName)
+		rc.TitleInfo = t.Dialog.SecondaryText.Render(" " + catName)
 	}
 
 	// Category tab bar
@@ -430,8 +430,8 @@ func (a *AgentLibrary) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	// List
 	visibleCount := len(a.list.FilteredItems())
 	if visibleCount == 0 {
-		emptyView := "\n\n" + t.HalfMuted.Render("  No agents found matching your filter.") + "\n"
-		emptyView += t.HalfMuted.Render("  Try a broader term or check other categories.")
+		emptyView := "\n\n" + t.Dialog.SecondaryText.Render("  No agents found matching your filter.") + "\n"
+		emptyView += t.Dialog.SecondaryText.Render("  Try a broader term or check other categories.")
 		rc.AddPart(emptyView)
 	} else {
 		if a.list.Height() >= visibleCount {
@@ -512,8 +512,8 @@ func (a *AgentLibraryItem) Render(width int) string {
 	styles := ListItemStyles{
 		ItemBlurred:     a.t.Dialog.NormalItem,
 		ItemFocused:     a.t.Dialog.SelectedItem.Bold(true),
-		InfoTextBlurred: a.t.Subtle,
-		InfoTextFocused: a.t.Subtle,
+		InfoTextBlurred: a.t.Dialog.ListItem.InfoBlurred,
+		InfoTextFocused: a.t.Dialog.ListItem.InfoBlurred,
 	}
 
 	displayInfo := ""
@@ -523,9 +523,9 @@ func (a *AgentLibraryItem) Render(width int) string {
 
 	var metaStyle string
 	if a.focused {
-		metaStyle = a.t.Subtle.Render(" • " + a.agent.Description)
+		metaStyle = a.t.Dialog.ListItem.InfoBlurred.Render(" • " + a.agent.Description)
 	} else {
-		metaStyle = a.t.Muted.Render(" • " + a.agent.Description)
+		metaStyle = a.t.Dialog.SecondaryText.Render(" • " + a.agent.Description)
 	}
 	displayTitle := a.agent.Name + metaStyle
 
@@ -536,7 +536,7 @@ func (a *AgentLibraryItem) Render(width int) string {
 			preview = preview[:300] + "..."
 		}
 		// NOTE: Append preview safely. renderItem applies to first line alignment.
-		displayTitle = displayTitle + "\n\n" + a.t.HalfMuted.Render(preview)
+		displayTitle = displayTitle + "\n\n" + a.t.Dialog.ContentPanel.Render(preview)
 	}
 
 	return renderItem(styles, displayTitle, displayInfo, a.focused, width, a.cache, &a.m)

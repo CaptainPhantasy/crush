@@ -9,7 +9,6 @@ import (
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/crush/internal/ui/common"
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -111,7 +110,7 @@ func (c *ConfigAudit) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 	content.WriteString("\n\n")
 
 	// Config sources
-	sectionStyle := lipgloss.NewStyle().Foreground(t.Primary).Bold(true)
+	sectionStyle := t.Dialog.Title.Bold(true)
 	content.WriteString(sectionStyle.Render("Config Sources:"))
 	content.WriteString("\n")
 	content.WriteString(fmt.Sprintf("  Global:  %s\n", c.pathStatus(c.audit.GlobalConfigPath)))
@@ -184,7 +183,7 @@ func (c *ConfigAudit) pathStatus(path string) string {
 	if _, err := os.Stat(path); err == nil {
 		return c.com.Styles.Tool.IconSuccess.Render("✓ " + path)
 	}
-	return c.com.Styles.Muted.Render("✗ " + path + " (not found)")
+	return c.com.Styles.Dialog.SecondaryText.Render("✗ " + path + " (not found)")
 }
 
 // ShortHelp implements [help.KeyMap].

@@ -1,6 +1,8 @@
 package dialog
 
 import (
+	"strings"
+
 	"github.com/charmbracelet/crush/internal/ui/styles"
 	"github.com/sahilm/fuzzy"
 )
@@ -12,6 +14,7 @@ type CommandItem struct {
 	description string
 	shortcut    string
 	action      Action
+	aliases     []string
 	t           *styles.Styles
 	m           fuzzy.Match
 	cache       map[int]string
@@ -44,12 +47,21 @@ func NewCommandItemWithDescription(t *styles.Styles, id, title, description, sho
 	}
 }
 
+// WithAliases returns the CommandItem with the given aliases for filtering.
+func (c *CommandItem) WithAliases(aliases ...string) *CommandItem {
+	c.aliases = aliases
+	return c
+}
+
 // Filter implements ListItem.
 func (c *CommandItem) Filter() string {
 	if c.description != "" {
 		return c.title + " • " + c.description
 	}
-	return c.title
+	if len(c.aliases) == 0 {
+		return c.title
+	}
+	return c.title + " " + strings.Join(c.aliases, " ")
 }
 
 // ID implements ListItem.
@@ -91,9 +103,9 @@ func (c *CommandItem) Shortcut() string {
 func (c *CommandItem) Render(width int) string {
 	styles := ListItemStyles{
 		ItemBlurred:     c.t.Dialog.NormalItem,
-		ItemFocused:     c.t.Dialog.SelectedItem.Bold(true),
-		InfoTextBlurred: c.t.Subtle,
-		InfoTextFocused: c.t.Subtle,
+		ItemFocused:     c.t.Dialog.SelectedItem,
+		InfoTextBlurred: c.t.Dialog.ListItem.InfoBlurred,
+		InfoTextFocused: c.t.Dialog.ListItem.InfoFocused,
 	}
 
 	displayTitle := c.title
@@ -108,9 +120,9 @@ func (c *CommandItem) Render(width int) string {
 		// Embed styles seamlessly without misaligning the visible string indices
 		var metaStyle string
 		if c.focused {
-			metaStyle = c.t.Subtle.Render(" • " + c.description)
+			metaStyle = c.t.Dialog.ListItem.InfoBlurred.Render(" • " + c.description)
 		} else {
-			metaStyle = c.t.Muted.Render(" • " + c.description)
+			metaStyle = c.t.Dialog.SecondaryText.Render(" • " + c.description)
 		}
 		displayTitle = c.title + metaStyle
 	}

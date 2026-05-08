@@ -245,14 +245,14 @@ func (p *PluginsLibrary) categoryTabBar(width int) string {
 	for i, cat := range p.categories {
 		var tab string
 		if i == p.selectedCategory {
-			tab = t.Base.Render("● ") + t.Base.Bold(true).Render(cat)
+			tab = t.Dialog.SelectedItem.Render("● ") + t.Dialog.SelectedItem.Bold(true).Render(cat)
 		} else {
-			tab = t.HalfMuted.Render(cat)
+			tab = t.Dialog.SecondaryText.Render(cat)
 		}
 		tabs = append(tabs, tab)
 	}
 
-	return strings.Join(tabs, t.HalfMuted.Render(" │ "))
+	return strings.Join(tabs, t.Dialog.SecondaryText.Render(" │ "))
 }
 
 // ID implements Dialog.
@@ -356,7 +356,7 @@ func (p *PluginsLibrary) Draw(scr uv.Screen, area uv.Rectangle) *tea.Cursor {
 
 	rc := NewRenderContext(t, width)
 	rc.Title = "Plugins (MCP Servers)"
-	rc.TitleInfo = t.HalfMuted.Render(fmt.Sprintf(" %d active", len(p.plugins)))
+	rc.TitleInfo = t.Dialog.SecondaryText.Render(fmt.Sprintf(" %d active", len(p.plugins)))
 
 	categoryBar := p.categoryTabBar(innerWidth)
 	rc.AddPart(categoryBar)
@@ -429,20 +429,20 @@ func (p *PluginsLibraryItem) Render(width int) string {
 	styles := ListItemStyles{
 		ItemBlurred:     p.t.Dialog.NormalItem,
 		ItemFocused:     p.t.Dialog.SelectedItem,
-		InfoTextBlurred: p.t.Subtle,
-		InfoTextFocused: p.t.Base,
+		InfoTextBlurred: p.t.Dialog.ListItem.InfoBlurred,
+		InfoTextFocused: p.t.Dialog.ListItem.InfoFocused,
 	}
 
 	var statusIcon string
 	switch p.plugin.Status {
 	case PluginStatusConnected:
-		statusIcon = p.t.Base.Foreground(p.t.GreenLight).Render("● ")
+		statusIcon = p.t.Resource.OnlineIcon.Render("● ")
 	case PluginStatusAvailable:
-		statusIcon = p.t.HalfMuted.Render("○ ")
+		statusIcon = p.t.Dialog.SecondaryText.Render("○ ")
 	case PluginStatusConfigured:
-		statusIcon = p.t.Base.Foreground(p.t.BlueLight).Render("○ ")
+		statusIcon = p.t.Resource.BusyIcon.Render("○ ")
 	case PluginStatusError:
-		statusIcon = p.t.Base.Foreground(p.t.Error).Render("✗ ")
+		statusIcon = p.t.Resource.ErrorIcon.Render("✗ ")
 	}
 
 	name := statusIcon + p.plugin.Name
