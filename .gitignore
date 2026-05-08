@@ -68,7 +68,4 @@ __debug_bin
 .claude/
 .harness/
 .omp/
-FLOYD.md
-Issues/
-SSOT/
 node_modules/
