@@ -14,7 +14,7 @@ import (
 	"github.com/charmbracelet/crush/internal/home"
 )
 
-var namedArgPattern = regexp.MustCompile(`\$([\p{Lu}\p{Lo}][\p{Lu}\p{Lo}\p{N}_]*)`)
+var namedArgPattern = regexp.MustCompile(`\$([\p{Lu}\p{Lo}][\p{Lu}\p{Lo}\p{M}\p{N}_]*)`)
 
 const (
 	userCommandPrefix    = "user:"

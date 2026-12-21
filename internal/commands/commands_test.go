@@ -31,10 +31,11 @@ func TestExtractUnicodeArgNames(t *testing.T) {
 		},
 		{
 			name:    "unicode args",
-			content: "python script.py $数据目录 $输出文件",
+			content: "python script.py $数据目录 $输出文件 $नाम",
 			expected: []Argument{
 				{ID: "数据目录", Title: "数据目录", Required: true},
 				{ID: "输出文件", Title: "输出文件", Required: true},
+				{ID: "नाम", Title: "नाम", Required: true},
 			},
 		},
 		{

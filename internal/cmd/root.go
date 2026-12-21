@@ -139,7 +139,8 @@ floyd --continue
 		if _, err := program.Run(); err != nil {
 			// ErrProgramKilled is returned when the program is terminated externally
 			// (e.g., terminal closed, parent process died). This is not a crash.
-			if errors.Is(err, tea.ErrProgramKilled) {
+			// Wrapped errors may also carry a panic; keep those reportable.
+			if err == tea.ErrProgramKilled {
 				return nil
 			}
 			event.Error(err)
